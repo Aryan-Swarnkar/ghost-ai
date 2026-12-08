@@ -1,0 +1,89 @@
+# GhostAI
+
+## Overview
+
+Ghost AI is a real time collaborative system design workspace. Users describe a system in plain English, an AI agent maps that system onto a shared canvas. Collaborators refine the architecture and the app generates a technical specification from the resulting graph.
+
+## Goals
+
+1. Let authenticated users create and manage architecture projects.
+2. Provide a collaborative real time canvas for system design.
+3. Let users import prebuilt starter system designs into the canvas.
+4. Let AI generate an initial architecture from a natural language prompt.
+5. Let Collaborators refine the generated architecture.
+6. Convert the final graph into a persistent markdown technical spec.
+
+## Core User Flow
+
+1. User signs in.
+2. User creates or selects a project.
+3. User enters the project workspace.
+4. User optionally imports a starter system design template into the canvas.
+5. User prompts the AI to generate or extend the system design.
+6. AI generates nodes and edges in the shared canvas.
+7. Collaborators edit and refine the design.
+8. User triggers spec generation.
+9. App persists the generated Markdown spec.
+10. User reviews or downloads the spec.
+
+## Features
+
+### Authentication and Projects.
+
+-  Users sign-in and route protection.
+-  Project Creation, Ownership and Collaborator Access.
+-  Project List and Workspace Navigation.
+
+### Collaborative Canvas.
+
+- Shared real time canvas using LiveBlocks and React Flow.
+- Live cursors, present indicators, and note/edge editing.
+
+### Starter System Designs
+
+- A curated library of prebuilt system design templates.
+- Users can import a starter template into the canvas at any point during editing.
+- Templates are static canvas snapshots loaded directly into the active room.
+- Covers Common Patterns: Monolith, Microservices, Event-Driven, Serverless and more.
+
+### AI Architecture Generation.
+
+- AI generates a system design from a user supplied prompt.
+- Output is structured as canvas notes and edges written into the shared room.
+- Generation runs as a durable background task.
+
+### Spec Generation
+- The current canvas graph is converted into Markdown technical specification.
+- Specs are persisted as files and linked to the project in the database.
+- Users can view and download generated specs.
+
+## Scope
+
+### In Scope
+
+- Authentication and Route Protection.
+- Project Creation and Ownership.
+- Collaborator access by project.
+- Starter system designed template library and import.
+- Real time shared canvas with nodes, edges and presence.
+- AI powered architecture generation from prompts.
+- AI powered Markdown Spec generation from the canvas graph.
+- Persistent storage for project metadata and generated artifacts.
+- Spec download.
+
+### Out of Scope
+
+- Billing in subscription systems.
+- Enterprise Permission tiers beyond owner and collaborator.
+- Versioned spec history and review workflows.
+- Production object storage migration.
+- Mobile-native applications.
+
+## Success Criteria
+
+1. A signed-in user can create and open a project.
+2. Multiple users can collaborate in the same canvas simultaneously.
+3. A user can import a prebuilt starter design into the canvas.
+4. AI can generate an architecture into the shared room from a prompt.
+5. The graph can be converted into a persistent Markdown spec.
+6. Project metadata and generated artifacts are stored in the correct layers.
