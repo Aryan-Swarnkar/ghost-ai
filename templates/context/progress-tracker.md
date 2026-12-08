@@ -31,7 +31,6 @@ change.
 
 ## Open Questions
 
-- `AGENTS.md` references `context/*`, but the context documents currently live in `templates/context/*`. Should they be copied to `context/`?
 - `code-standards.md` references utility names (`bg-base`, `border-service-border`) that do not map cleanly to the token names in `ui-context.md`. Standardize before building feature UI.
 
 ## Architecture Decisions
@@ -50,3 +49,4 @@ change.
 - Dark theme maps `ui-context.md` tokens to shadcn semantics: page `#080809`, card `#111114`, popover `#18181c`, accent cyan `#00c8d4`, AI indigo `#6457f9`.
 - Geist Sans/Mono are mapped to `--font-sans` / `--font-mono`; `--radius` is `0.75rem`.
 - Verification passed: `npm run build`, all seven component modules imported, `cn("p-2", "p-4")` returned `p-4`, and the compiled CSS contains no light shadcn theme values.
+- `AGENTS.md` now references the context docs at `templates/context/*`, matching the repository layout.

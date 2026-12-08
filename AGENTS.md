@@ -43,20 +43,20 @@ Before the final response, run one reporting pass. If candidates remain, run `np
 Read the following files in order before implementing
 or making any architectural decision:
 
-1. `context/project-overview.md` — product definition,
+1. `templates/context/project-overview.md` — product definition,
    goals, features, and scope
-2. `context/architecture.md` — system structure,
+2. `templates/context/architecture.md` — system structure,
    boundaries, storage model, and invariants
-3. `context/ui-context.md` — theme, colors, typography,
+3. `templates/context/ui-context.md` — theme, colors, typography,
    and component conventions
-4. `context/code-standards.md` — implementation rules
+4. `templates/context/code-standards.md` — implementation rules
    and conventions
-5. `context/ai-workflow-rules.md` — development workflow,
+5. `templates/context/ai-workflow-rules.md` — development workflow,
    scoping rules, and delivery approach
-6. `context/progress-tracker.md` — current phase,
+6. `templates/context/progress-tracker.md` — current phase,
    completed work, open questions, and next steps
 
-Update `context/progress-tracker.md` after each
+Update `templates/context/progress-tracker.md` after each
 meaningful implementation change.
 
 If implementation changes the architecture, scope, or
