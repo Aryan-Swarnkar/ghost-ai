@@ -30,7 +30,7 @@
 
 - Use CSS custom property tokens — no
   hardcoded hex values
-- Reference tokens through their tailwind utility names: bg-base, text-copy, primary, border-service-border, text-brand, etc.
+- Reference tokens through their tailwind utility names: bg-page, bg-surface, bg-elevated, bg-subtle, text-copy, text-copy-secondary, text-copy-muted, text-copy-faint, bg-brand, text-brand, bg-ai, text-ai-text, border-line, border-line-subtle, etc.
 - Maintain the border radius scale: rounded-xl for small elements, rounded-2xl for cards, rounded-3xl for models.
 
 ## API Routes

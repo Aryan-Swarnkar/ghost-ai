@@ -56,9 +56,10 @@ rather than writing from scratch.
 
 ## Layout Patterns
 
-- Editor: full-viewport split with
-  left sidebar, center canvas, right sidebar
-- Sidebars: fixed width with border separator
+- Editor: full-viewport canvas framed by a fixed top navbar and
+  floating side panels that overlay the canvas
+- Sidebars: fixed width, border separator, slide in/out without
+  reflowing the canvas
 - Modals: centered overlay with backdrop blur
 - Navbar: top bar with bottom border
 
