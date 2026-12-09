@@ -12,6 +12,20 @@ function toPathname(url: string | undefined, fallback: string): string {
   }
 }
 
+function toUrl(url: string | undefined, fallback: string): string {
+  if (!url) return fallback
+
+  if (url.startsWith("/")) {
+    return normalizePath(url)
+  }
+
+  try {
+    return new URL(url).toString()
+  } catch {
+    return fallback
+  }
+}
+
 function normalizePath(path: string): string {
   if (path.length > 1 && path.endsWith("/")) {
     return path.slice(0, -1)
@@ -20,15 +34,18 @@ function normalizePath(path: string): string {
   return path
 }
 
-export const SIGN_IN_PATH = toPathname(
+export const SIGN_IN_URL = toUrl(
   process.env.NEXT_PUBLIC_CLERK_SIGN_IN_URL,
   "/sign-in"
 )
 
-export const SIGN_UP_PATH = toPathname(
+export const SIGN_UP_URL = toUrl(
   process.env.NEXT_PUBLIC_CLERK_SIGN_UP_URL,
   "/sign-up"
 )
+
+const SIGN_IN_PATH = toPathname(SIGN_IN_URL, "/sign-in")
+const SIGN_UP_PATH = toPathname(SIGN_UP_URL, "/sign-up")
 
 export const EDITOR_PATH = "/editor"
 

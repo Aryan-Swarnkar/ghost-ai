@@ -2,7 +2,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
-import { SIGN_IN_PATH, SIGN_UP_PATH } from "@/lib/auth-routes";
+import { SIGN_IN_URL, SIGN_UP_URL } from "@/lib/auth-routes";
 import { clerkAppearance } from "@/lib/clerk-appearance";
 
 import "./globals.css";
@@ -31,8 +31,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <ClerkProvider
           appearance={clerkAppearance}
-          signInUrl={SIGN_IN_PATH}
-          signUpUrl={SIGN_UP_PATH}
+          signInUrl={SIGN_IN_URL}
+          signUpUrl={SIGN_UP_URL}
         >
           {children}
         </ClerkProvider>

@@ -64,6 +64,8 @@ rather than writing from scratch.
 - Navbar: top bar with bottom border
 - Auth: two-panel desktop layout with a compact product intro and a
   centered Clerk form; mobile shows only the form
+- Editor home: centered heading, description, and a single primary action
+  on an otherwise empty canvas
 
 ## Icons
 

@@ -159,7 +159,7 @@ Use `next build --debug-prerender` to list every failing route. A plain `next bu
 | Auth not working on API routes | Missing matcher | Add `'/api(.*)'` and `'/trpc(.*)'` to `proxy.ts` (Next.js <=15: `middleware.ts`) |
 | `next build` fails with "uncached or runtime data during prerendering" | `auth()`, `currentUser()`, or server `<Show>` outside `<Suspense>` | Wrap the auth-dependent UI in `<Suspense>` (see [Cache Components](#cache-components)) |
 | Cache returns wrong user's data | `userId` not part of the cache key | Pass `userId` into the `'use cache'` function as an argument |
-| Mutations bypass auth | Unprotected Server Action | Check `auth()` at start of action |
+| Mutations bypass auth | Unprotected Server Action | Check `auth.protect()` at start of action |
 | Protected page returns 200, not 307, while signed out | The redirect happened after streaming started (e.g. under a `loading.tsx`) | Confirm the body redirects to sign-in and has no protected data. Keep the check in the page |
 | Wrong HTTP error code | Confused 401/403 | 401 = not signed in, 403 = no permission |
 | Every user looks signed out, `token-invalid-signature` in logs | `clerkMiddleware({ jwtKey })` on an instance with a 3072-bit key, and the resolved `@clerk/backend` is older than 3.36.0 (Core 2: 2.35.0) | Update to `@clerk/nextjs` 7.11.0+ (Core 2: 6.39.11+). Refreshing the lockfile is enough within the semver range. Or remove `jwtKey` to verify with the secret key |
@@ -276,7 +276,7 @@ if (!token) return res.status(401).json({ error: 'No token' })
 
 try {
   const claims = jwt.verify(token, publicKey, { algorithms: ['RS256'] }) as jwt.JwtPayload
-  // Manually check exp and nbf (jsonwebtoken does this automatically, but verify azp if needed)
+  // jsonwebtoken validates exp and nbf by default; verify azp manually if needed
   // claims.sub = userId
 } catch {
   return res.status(401).json({ error: 'Invalid or expired token' })
@@ -288,7 +288,7 @@ Token sources:
 - **Same-origin requests**: `__session` cookie (Clerk sets this automatically)
 - **Cross-origin / mobile / API-to-API**: `Authorization: Bearer <token>` header
 
-> **CRITICAL**: Always check `exp` and `nbf` claims. `verifyToken` from `@clerk/backend` handles this automatically; with raw `jsonwebtoken`, set `ignoreExpiration: false` (default) and ensure `clockTolerance` is minimal.
+> **Claims**: `verifyToken` from `@clerk/backend` handles expiration automatically. Raw `jsonwebtoken` validates `exp` and `nbf` by default; leave `ignoreExpiration` and `ignoreNotBefore` off. It does not check `azp`, so verify that manually if your application relies on it. Keep `clockTolerance` minimal.
 
 ## See Also
 
