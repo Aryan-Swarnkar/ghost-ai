@@ -18,7 +18,7 @@ export async function createPost(formData: FormData) {
 }
 ```
 
-`auth.protect()` returns the signed-in auth object and rejects signed-out calls with the documented `401` response from a Server Action. The examples below use it for authentication; their `throw` statements cover application-level authorization failures only.
+`auth.protect()` returns the signed-in auth object. For signed-out requests, Core 3 (v7+) returns `401` from a Server Action, while Core 2 (v6) can return `404` for non-document requests such as Server Actions. Clients should treat either response as signed-out and start sign-in. The examples below use it for authentication; their `throw` statements cover application-level authorization failures only.
 
 ## Org + Role Check (B2B)
 
@@ -53,6 +53,6 @@ export async function deleteProject(projectId: string) {
 }
 ```
 
-> **Core 2 ONLY (skip if current SDK):** `isAuthenticated` is not available, and `protect()` is synchronous: call `auth().protect()`. For manual checks, use `if (!userId)` instead.
+> **Version note:** On `@clerk/nextjs` v5, `protect()` is synchronous: call `auth().protect()`; `isAuthenticated` is unavailable, so use `if (!userId)` for manual checks. On v6 and later, use `await auth.protect()`.
 
 [Docs](https://clerk.com/docs/reference/nextjs/server-actions)
