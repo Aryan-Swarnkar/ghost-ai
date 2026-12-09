@@ -5,11 +5,11 @@ change.
 
 ## Current Phase
 
-- Phase 2 — Editor Shell
+- Phase 3 — Authentication
 
 ## Current Goal
 
-- Feature 02 — Editor chrome: editor navbar, project sidebar, and reusable dialog pattern.
+- Feature 03 — Authentication: Clerk provider, auth pages, redirects, route protection, and user menu.
 
 ## Completed
 
@@ -25,6 +25,13 @@ change.
   - Added `components/editor/project-sidebar.tsx` as a floating, transform-animated sidebar that does not push canvas content, with a Projects header, My Projects / Shared tabs, empty states, and a full-width New project action.
   - Added `components/editor/editor-dialog.tsx` as a reusable dialog pattern supporting title, description, body, and footer actions using the Ghost AI theme tokens.
   - No `components/ui/*` files were modified.
+- Feature 03 — Authentication:
+  - Installed `@clerk/ui` and wrapped the root layout in `ClerkProvider` with Clerk's Dark theme.
+  - Mapped Clerk appearance variables to Ghost AI CSS tokens so auth UI contains no hardcoded colors.
+  - Added responsive split-panel sign-in and sign-up pages under the `(auth)` route group.
+  - Added root `proxy.ts` protecting every route except the sign-in and sign-up paths, plus resource-level `auth.protect()` on `/editor`.
+  - `/` redirects authenticated users to `/editor` and signed-out users to the sign-in path.
+  - Added a minimal `/editor` shell and Clerk's built-in `UserButton` in the navbar right section.
 
 ## In Progress
 
@@ -32,7 +39,7 @@ change.
 
 ## Next Up
 
-- Feature spec 03 (not yet provided).
+- Feature spec 04 (not yet provided).
 
 ## Open Questions
 
@@ -49,6 +56,12 @@ change.
 - The editor navbar is a fixed 3.5rem bar; the project sidebar is fixed below it and slides with transforms, so opening it never reflows the canvas.
 - Feature UI uses the Tailwind token utilities exposed in `globals.css`: `bg-page`, `bg-surface`, `bg-elevated`, `bg-subtle`, `border-line`, `border-line-subtle`, `text-copy`, `text-copy-secondary`, `text-copy-muted`, `text-copy-faint`, `bg-brand`, `text-brand`, `bg-ai`, and `text-ai-text`.
 - The reusable dialog pattern wraps the generated shadcn Dialog primitives instead of modifying `components/ui/dialog.tsx`.
+- Clerk middleware performs early signed-out redirects for every non-public route, while protected server resources also call `auth.protect()`. `createRouteMatcher` is not used because it is deprecated in `@clerk/nextjs` 7.
+- Sign-in and sign-up paths are read from the standard `NEXT_PUBLIC_CLERK_SIGN_IN_URL` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL` variables with `/sign-in` and `/sign-up` fallbacks. The same paths are shared with the `ClerkProvider` and `clerkMiddleware` dynamic keys.
+- Clerk uses the `dark` theme from `@clerk/ui/themes`; appearance variables map to Ghost AI CSS tokens rather than literal colors.
+- Clerk's `colorNeutral` and `colorBorder` are contrast-role variables, not surface tokens: Clerk generates its `neutralAlpha*` text/icon/hover scales from `colorNeutral` and its `borderAlpha*` scales from `colorBorder`. On this dark-only theme both must map to light Ghost AI text tokens, otherwise outline buttons and ghost actions render dark-on-dark.
+- Auth screens live in `app/(auth)` with a two-panel desktop layout and a form-only mobile layout.
+- `/editor` currently renders the editor chrome shell; canvas content is added by the later canvas feature.
 
 ## Session Notes
 
@@ -63,3 +76,11 @@ change.
 - Feature 02 verification passed: `npx tsc --noEmit`, `npm run lint`, and `npm run build`.
 - `ui-context.md` layout patterns now describe the editor as a canvas with floating overlay sidebars rather than a content-pushing split.
 - `code-standards.md` token examples were corrected to the utility names actually exposed by `globals.css` (`bg-page`, `border-line`, and so on).
+- Feature 03 command used: `npm install @clerk/ui`.
+- Feature 03 added `proxy.ts`, `lib/auth-routes.ts`, `lib/clerk-appearance.ts`, `components/loading-screen.tsx`, `components/editor/editor-shell.tsx`, `app/(auth)/layout.tsx`, the sign-in and sign-up catch-all pages, `app/editor/page.tsx`, and the `/` and `/editor` loading files.
+- Feature 03 modified `app/layout.tsx`, `app/page.tsx`, and `components/editor/editor-navbar.tsx`. No `.env.local` values or Clerk env var names were changed.
+- Feature 03 verification passed: `npx tsc --noEmit`, `npm run lint`, and `npm run build`.
+- Signed-out smoke test passed: `/editor` and `/` both returned `307 Temporary Redirect` to `/sign-in` with a `redirect_url`, and `/sign-in` returned `200`.
+- `ui-context.md` layout patterns now include the two-panel desktop auth layout with a form-only mobile state.
+- Fixed Clerk dark-on-dark contrast in `lib/clerk-appearance.ts`: `colorNeutral` was mapped to `--bg-subtle` (near-black), poisoning Clerk's generated `neutralAlpha*` scale used by social sign-in labels and UserButton "Manage account" / "Sign out" actions. It now maps to `--text-primary`; `colorBorder` now maps to `--text-secondary` so low-alpha outlines remain visible. Affects `/sign-in`, `/sign-up`, and the UserButton popover.
+- Verified the fix with `npx tsc --noEmit` and `npm run lint`, plus headless Chrome screenshots of `/sign-in` and `/sign-up` confirming the GitHub/Google labels, provider icons, and outline borders are legible.
