@@ -18,7 +18,39 @@ export async function createPost(formData: FormData) {
 }
 ```
 
-`auth.protect()` returns the signed-in auth object. For signed-out requests, Core 3 (v7+) returns `401` from a Server Action, while Core 2 (v6) can return `404` for non-document requests such as Server Actions. Clients should treat either response as signed-out and start sign-in. The examples below use it for authentication; their `throw` statements cover application-level authorization failures only.
+`auth.protect()` returns the signed-in auth object. For signed-out Server Action calls, Core 3 (v7+) returns `401`, while Core 2 (v6) can return `404` for non-document requests. A `404` is not a reliable signed-out signal; the org, role, and permission examples below use `auth.protect()` for authentication and throw only for application-level authorization failures.
+
+## Client-Managed Sign-In Recovery
+
+If the client decides when to start sign-in, check `auth()` and return a serializable result instead of relying on the HTTP status from `auth.protect()`:
+
+```typescript
+'use server'
+import { auth } from '@clerk/nextjs/server'
+import { revalidatePath } from 'next/cache'
+
+type CreatePostResult =
+  | { status: 'signed-out' }
+  | { status: 'forbidden' }
+  | { status: 'created' }
+
+export async function createPost(formData: FormData): Promise<CreatePostResult> {
+  const { userId, has } = await auth()
+  if (!userId) {
+    return { status: 'signed-out' }
+  }
+  if (!(await has({ permission: 'org:post:create' }))) {
+    return { status: 'forbidden' }
+  }
+
+  const title = formData.get('title') as string
+  await db.posts.create({ data: { title, authorId: userId } })
+  revalidatePath('/posts')
+  return { status: 'created' }
+}
+```
+
+The client starts sign-in only for `status: 'signed-out'`. `status: 'forbidden'` is an authorization failure and must not trigger sign-in. Treat a `404` as an authorization failure, not a sign-in signal: `auth.protect({ permission })` returns `404` for a signed-in user without permission, and in Core 2 (v6) a signed-out non-document request can also return `404`. The explicit result avoids that ambiguity.
 
 ## Org + Role Check (B2B)
 

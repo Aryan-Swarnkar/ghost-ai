@@ -104,3 +104,5 @@ change.
 - Review fix verification passed: `npx tsc --noEmit`, `npm run lint`, and `npm run build`. `auth-routes` was smoke-tested with relative, absolute, fallback, and invalid URL values; signed-out `/` and `/editor` still redirect to `/sign-in`.
 - Review fixes: documented that `auth.protect()` returns `404` instead of `401` for signed-out non-document requests in Clerk Core 2 (v6), clarified synchronous `auth().protect()` as v5-only versus `await auth.protect()` for v6+, and updated `slugify` to preserve Unicode letters and numbers so non-Latin names produce slugs while whitespace-only names remain invalid.
 - Review fix verification passed: `npx tsc --noEmit`, `npm run lint`, and `npm run build`. `slugify` was smoke-tested with `東京`, accented Latin, Arabic, whitespace-only, punctuation-only, numeric, and mixed input.
+- Review fixes: added a manual `auth()` Server Action pattern that returns a serializable `signed-out` result for client-managed sign-in recovery, and clarified that a `404` is an authorization failure rather than a sign-in signal.
+- Review fix verification passed: `npx tsc --noEmit`, `npm run lint`, and `npm run build`.
