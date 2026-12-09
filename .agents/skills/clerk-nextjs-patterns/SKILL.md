@@ -85,6 +85,8 @@ export default function Page() {
 
 `<Show>` renders its children based on auth state. It covers both authentication checks and authorization (feature, plan, role, permission) in one component. In a Server Component, it reads the session from the request on the server, so wrap it in `<Suspense>`. In a Client Component, it reads client-side auth state and needs no boundary.
 
+> **Security caveat:** a client-side `<Show>` only hides its children visually. Server-rendered content inside it can still be exposed in the browser source, so keep sensitive data out of it. Enforce authorization with `auth()` or `auth.protect()` in the Server Component, Route Handler, or Server Action that fetches or renders sensitive data.
+
 **Authentication check:**
 
 ```tsx
@@ -242,7 +244,9 @@ For standalone API servers that receive Clerk session tokens from the `Authoriza
 ```typescript
 import { verifyToken } from '@clerk/backend'
 
-const token = req.headers.authorization?.replace('Bearer ', '')
+// Falls back to the __session cookie for same-origin requests (cookie-parser)
+const token =
+  req.headers.authorization?.replace('Bearer ', '') ?? req.cookies?.__session
 if (!token) return res.status(401).json({ error: 'No token' })
 
 try {
@@ -265,7 +269,9 @@ Signing key size differs per instance, and newer instances use 3072-bit keys. `j
 import jwt from 'jsonwebtoken'
 
 const publicKey = process.env.CLERK_PEM_PUBLIC_KEY!.replace(/\\n/g, '\n')
-const token = req.headers.authorization?.replace('Bearer ', '')
+// Falls back to the __session cookie for same-origin requests (cookie-parser)
+const token =
+  req.headers.authorization?.replace('Bearer ', '') ?? req.cookies?.__session
 if (!token) return res.status(401).json({ error: 'No token' })
 
 try {

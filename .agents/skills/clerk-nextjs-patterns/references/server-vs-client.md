@@ -107,7 +107,13 @@ Client: handle interactions in `ProfileForm.tsx`.
 'use client'
 import { useUser } from '@clerk/nextjs'
 
-export function ProfileForm({ initialData }) {
+interface ProfileFormProps {
+  initialData: {
+    firstName: string | null
+  }
+}
+
+export function ProfileForm({ initialData }: ProfileFormProps) {
   const { user } = useUser()
   return <form>...</form>
 }
