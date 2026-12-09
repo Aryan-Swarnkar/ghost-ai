@@ -2,8 +2,8 @@ import { clerkMiddleware } from "@clerk/nextjs/server"
 
 import {
   isPublicRoute,
-  SIGN_IN_PATH,
-  SIGN_UP_PATH,
+  SIGN_IN_URL,
+  SIGN_UP_URL,
 } from "@/lib/auth-routes"
 
 export default clerkMiddleware(
@@ -19,8 +19,8 @@ export default clerkMiddleware(
     }
   },
   {
-    signInUrl: SIGN_IN_PATH,
-    signUpUrl: SIGN_UP_PATH,
+    signInUrl: SIGN_IN_URL,
+    signUpUrl: SIGN_UP_URL,
   }
 )
 

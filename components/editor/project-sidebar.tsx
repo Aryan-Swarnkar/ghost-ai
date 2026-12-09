@@ -1,8 +1,12 @@
 "use client"
 
 import {
+  Folder,
   FolderOpen,
+  MoreHorizontal,
+  Pencil,
   Plus,
+  Trash2,
   Users,
   X,
   type LucideIcon,
@@ -10,16 +14,27 @@ import {
 
 import { Button } from "@/components/ui/button"
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs"
+import type { MockProject } from "@/lib/mock-projects"
 import { cn } from "@/lib/utils"
 
 export interface ProjectSidebarProps {
   isOpen: boolean
   onClose: () => void
+  projects: MockProject[]
+  onCreateProject: () => void
+  onRenameProject: (project: MockProject) => void
+  onDeleteProject: (project: MockProject) => void
 }
 
 interface ProjectEmptyStateProps {
@@ -46,69 +61,204 @@ function ProjectEmptyState({
   )
 }
 
-export function ProjectSidebar({ isOpen, onClose }: ProjectSidebarProps) {
+interface ProjectListItemProps {
+  project: MockProject
+  canManage: boolean
+  onRename: (project: MockProject) => void
+  onDelete: (project: MockProject) => void
+}
+
+function ProjectListItem({
+  project,
+  canManage,
+  onRename,
+  onDelete,
+}: ProjectListItemProps) {
   return (
-    <aside
-      id="project-sidebar"
-      aria-label="Projects"
-      aria-hidden={!isOpen}
-      inert={!isOpen}
-      className={cn(
-        "fixed top-14 bottom-0 left-0 z-40 flex w-72 flex-col overflow-hidden border-r border-line bg-surface shadow-xl transition-transform duration-300 ease-in-out motion-reduce:transition-none",
-        isOpen ? "translate-x-0" : "-translate-x-full"
-      )}
-    >
-      <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
-        <h2 className="text-sm font-semibold text-copy">Projects</h2>
-        <Button
+    <div className="flex items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-elevated">
+      <Folder className="size-4 shrink-0 text-copy-faint" />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-copy-secondary">
+          {project.name}
+        </p>
+        <p className="truncate font-mono text-[0.6875rem] text-copy-faint">
+          {project.slug}
+        </p>
+      </div>
+
+      {canManage ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`Actions for ${project.name}`}
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="text-copy-faint"
+              />
+            }
+          >
+            <MoreHorizontal className="size-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-36">
+            <DropdownMenuItem onClick={() => onRename(project)}>
+              <Pencil />
+              Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              variant="destructive"
+              onClick={() => onDelete(project)}
+            >
+              <Trash2 />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </div>
+  )
+}
+
+interface ProjectListProps {
+  projects: MockProject[]
+  canManage: boolean
+  onRename: (project: MockProject) => void
+  onDelete: (project: MockProject) => void
+}
+
+function ProjectList({
+  projects,
+  canManage,
+  onRename,
+  onDelete,
+}: ProjectListProps) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pb-3">
+      {projects.map((project) => (
+        <ProjectListItem
+          key={project.id}
+          project={project}
+          canManage={canManage}
+          onRename={onRename}
+          onDelete={onDelete}
+        />
+      ))}
+    </div>
+  )
+}
+
+export function ProjectSidebar({
+  isOpen,
+  onClose,
+  projects,
+  onCreateProject,
+  onRenameProject,
+  onDeleteProject,
+}: ProjectSidebarProps) {
+  const ownedProjects = projects.filter(
+    (project) => project.access === "owner"
+  )
+  const sharedProjects = projects.filter(
+    (project) => project.access === "collaborator"
+  )
+
+  return (
+    <>
+      {isOpen ? (
+        <button
           type="button"
-          variant="ghost"
-          size="icon-sm"
           aria-label="Close projects sidebar"
           onClick={onClose}
-        >
-          <X className="size-4" />
-        </Button>
-      </div>
+          className="fixed inset-x-0 top-14 bottom-0 z-30 animate-in bg-black/60 fade-in-0 backdrop-blur-xs md:hidden"
+        />
+      ) : null}
 
-      <Tabs
-        defaultValue="my-projects"
-        className="flex min-h-0 flex-1 flex-col gap-0 px-3 pt-3"
+      <aside
+        id="project-sidebar"
+        aria-label="Projects"
+        aria-hidden={!isOpen}
+        inert={!isOpen}
+        className={cn(
+          "fixed top-14 bottom-0 left-0 z-40 flex w-72 flex-col overflow-hidden border-r border-line bg-surface shadow-xl transition-transform duration-300 ease-in-out motion-reduce:transition-none",
+          isOpen ? "translate-x-0" : "-translate-x-full"
+        )}
       >
-        <TabsList className="w-full">
-          <TabsTrigger value="my-projects">My Projects</TabsTrigger>
-          <TabsTrigger value="shared">Shared</TabsTrigger>
-        </TabsList>
+        <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
+          <h2 className="text-sm font-semibold text-copy">Projects</h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Close projects sidebar"
+            onClick={onClose}
+          >
+            <X className="size-4" />
+          </Button>
+        </div>
 
-        <TabsContent
-          value="my-projects"
-          className="flex min-h-0 flex-1 flex-col pt-3"
+        <Tabs
+          defaultValue="my-projects"
+          className="flex min-h-0 flex-1 flex-col gap-0 px-3 pt-3"
         >
-          <ProjectEmptyState
-            icon={FolderOpen}
-            title="No projects yet"
-            description="Projects you create will appear here."
-          />
-        </TabsContent>
+          <TabsList className="w-full">
+            <TabsTrigger value="my-projects">My Projects</TabsTrigger>
+            <TabsTrigger value="shared">Shared</TabsTrigger>
+          </TabsList>
 
-        <TabsContent
-          value="shared"
-          className="flex min-h-0 flex-1 flex-col pt-3"
-        >
-          <ProjectEmptyState
-            icon={Users}
-            title="No shared projects"
-            description="Projects shared with you will appear here."
-          />
-        </TabsContent>
-      </Tabs>
+          <TabsContent
+            value="my-projects"
+            className="flex min-h-0 flex-1 flex-col pt-3"
+          >
+            {ownedProjects.length > 0 ? (
+              <ProjectList
+                projects={ownedProjects}
+                canManage
+                onRename={onRenameProject}
+                onDelete={onDeleteProject}
+              />
+            ) : (
+              <ProjectEmptyState
+                icon={FolderOpen}
+                title="No projects yet"
+                description="Projects you create will appear here."
+              />
+            )}
+          </TabsContent>
 
-      <div className="shrink-0 border-t border-line p-3">
-        <Button type="button" size="lg" className="w-full">
-          <Plus />
-          New project
-        </Button>
-      </div>
-    </aside>
+          <TabsContent
+            value="shared"
+            className="flex min-h-0 flex-1 flex-col pt-3"
+          >
+            {sharedProjects.length > 0 ? (
+              <ProjectList
+                projects={sharedProjects}
+                canManage={false}
+                onRename={onRenameProject}
+                onDelete={onDeleteProject}
+              />
+            ) : (
+              <ProjectEmptyState
+                icon={Users}
+                title="No shared projects"
+                description="Projects shared with you will appear here."
+              />
+            )}
+          </TabsContent>
+        </Tabs>
+
+        <div className="shrink-0 border-t border-line p-3">
+          <Button
+            type="button"
+            size="lg"
+            className="w-full"
+            onClick={onCreateProject}
+          >
+            <Plus />
+            New project
+          </Button>
+        </div>
+      </aside>
+    </>
   )
 }
