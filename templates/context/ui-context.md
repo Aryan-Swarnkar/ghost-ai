@@ -62,6 +62,8 @@ rather than writing from scratch.
   reflowing the canvas
 - Modals: centered overlay with backdrop blur
 - Navbar: top bar with bottom border
+- Auth: two-panel desktop layout with a compact product intro and a
+  centered Clerk form; mobile shows only the form
 
 ## Icons
 
