@@ -106,3 +106,5 @@ change.
 - Review fix verification passed: `npx tsc --noEmit`, `npm run lint`, and `npm run build`. `slugify` was smoke-tested with `東京`, accented Latin, Arabic, whitespace-only, punctuation-only, numeric, and mixed input.
 - Review fixes: added a manual `auth()` Server Action pattern that returns a serializable `signed-out` result for client-managed sign-in recovery, and clarified that a `404` is an authorization failure rather than a sign-in signal.
 - Review fix verification passed: `npx tsc --noEmit`, `npm run lint`, and `npm run build`.
+- Review fixes: documented that `clerkMiddleware` in `proxy.ts` redirects signed-out or expired sessions before a Server Action runs on non-public routes, so the client-managed `signed-out` branch only applies where the middleware lets the request through or the proxy policy changes.
+- Review fix verification passed: `npx tsc --noEmit`, `npm run lint`, and `npm run build`.

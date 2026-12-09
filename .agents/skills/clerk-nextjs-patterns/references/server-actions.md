@@ -22,7 +22,7 @@ export async function createPost(formData: FormData) {
 
 ## Client-Managed Sign-In Recovery
 
-If the client decides when to start sign-in, check `auth()` and return a serializable result instead of relying on the HTTP status from `auth.protect()`:
+If the client decides when to start sign-in and the request reaches the action, check `auth()` and return a serializable result instead of relying on the HTTP status from `auth.protect()`:
 
 ```typescript
 'use server'
@@ -51,6 +51,8 @@ export async function createPost(formData: FormData): Promise<CreatePostResult> 
 ```
 
 The client starts sign-in only for `status: 'signed-out'`. `status: 'forbidden'` is an authorization failure and must not trigger sign-in. Treat a `404` as an authorization failure, not a sign-in signal: `auth.protect({ permission })` returns `404` for a signed-in user without permission, and in Core 2 (v6) a signed-out non-document request can also return `404`. The explicit result avoids that ambiguity.
+
+On non-public routes, `clerkMiddleware` in `proxy.ts` can redirect a signed-out or expired session before the action runs, so the client receives the sign-in redirect instead of `status: 'signed-out'`. Use this pattern only where the middleware lets the request through, or change `proxy.ts` to allow Server Action requests before relying on the client recovery branch.
 
 ## Org + Role Check (B2B)
 
