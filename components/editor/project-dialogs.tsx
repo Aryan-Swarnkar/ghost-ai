@@ -5,32 +5,33 @@ import type { FormEvent } from "react"
 import { EditorDialog } from "@/components/editor/editor-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { ProjectDialogsState } from "@/hooks/use-project-dialogs"
+import type { ProjectActionsState } from "@/hooks/use-project-actions"
 
 export interface ProjectDialogsProps {
-  dialogs: ProjectDialogsState
+  actions: ProjectActionsState
 }
 
 const CREATE_FORM_ID = "create-project-form"
 const RENAME_FORM_ID = "rename-project-form"
 
-export function ProjectDialogs({ dialogs }: ProjectDialogsProps) {
+export function ProjectDialogs({ actions }: ProjectDialogsProps) {
   const {
     activeDialog,
     activeProject,
     name,
-    slug,
+    roomId,
     isLoading,
+    error,
     canSubmit,
     closeDialog,
     handleOpenChange,
     setName,
     submit,
-  } = dialogs
+  } = actions
 
   function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    submit()
+    void submit()
   }
 
   return (
@@ -50,7 +51,11 @@ export function ProjectDialogs({ dialogs }: ProjectDialogsProps) {
             >
               Cancel
             </Button>
-            <Button type="submit" form={CREATE_FORM_ID} disabled={!canSubmit || isLoading}>
+            <Button
+              type="submit"
+              form={CREATE_FORM_ID}
+              disabled={!canSubmit || isLoading}
+            >
               {isLoading ? "Creating…" : "Create project"}
             </Button>
           </>
@@ -79,16 +84,24 @@ export function ProjectDialogs({ dialogs }: ProjectDialogsProps) {
           </div>
 
           <div className="space-y-2">
-            <span className="text-xs font-medium text-copy-muted">Slug</span>
+            <span className="text-xs font-medium text-copy-muted">
+              Room ID
+            </span>
             <p
               aria-live="polite"
               className="overflow-hidden text-ellipsis whitespace-nowrap rounded-lg border border-line bg-page px-2.5 py-1.5 font-mono text-xs"
             >
-              <span className={slug ? "text-copy" : "text-copy-faint"}>
-                {slug || "your-project"}
+              <span className={roomId ? "text-copy" : "text-copy-faint"}>
+                {roomId || "your-project-xxxxxx"}
               </span>
             </p>
           </div>
+
+          {error ? (
+            <p role="alert" className="text-sm text-error">
+              {error}
+            </p>
+          ) : null}
         </form>
       </EditorDialog>
 
@@ -111,7 +124,11 @@ export function ProjectDialogs({ dialogs }: ProjectDialogsProps) {
             >
               Cancel
             </Button>
-            <Button type="submit" form={RENAME_FORM_ID} disabled={!canSubmit || isLoading}>
+            <Button
+              type="submit"
+              form={RENAME_FORM_ID}
+              disabled={!canSubmit || isLoading}
+            >
               {isLoading ? "Renaming…" : "Rename project"}
             </Button>
           </>
@@ -136,6 +153,11 @@ export function ProjectDialogs({ dialogs }: ProjectDialogsProps) {
             autoComplete="off"
             autoFocus
           />
+          {error ? (
+            <p role="alert" className="text-sm text-error">
+              {error}
+            </p>
+          ) : null}
         </form>
       </EditorDialog>
 
@@ -161,14 +183,20 @@ export function ProjectDialogs({ dialogs }: ProjectDialogsProps) {
             <Button
               type="button"
               variant="destructive"
-              onClick={submit}
+              onClick={() => void submit()}
               disabled={!canSubmit || isLoading}
             >
               {isLoading ? "Deleting…" : "Delete project"}
             </Button>
           </>
         }
-      />
+      >
+        {error ? (
+          <p role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        ) : null}
+      </EditorDialog>
     </>
   )
 }

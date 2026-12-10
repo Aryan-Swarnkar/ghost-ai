@@ -27,7 +27,8 @@
 - **Database**: metadata, ownership, relationships, and task run records.
 - **Vercel Blob**: Generated Artifacts Canvas snapshots at Canvas/{projectID}.json and specs at specs/{projectID}/{specID}.md
 -  Project records, spec records, and task run records belong in PostgreSQL.
--  Canvas content and markdown output are stored in and retrieved from Vercel Blog.
+-  Project IDs are Liveblocks room IDs: a URL-safe slug of the project name plus a short random suffix, stored as `text` in `projects.id` and `project_collaborators.project_id`. Creating a project and opening its room therefore use the same identifier. Renaming a project does not change its room ID.
+-  Canvas content and markdown output are stored in and retrieved from Vercel Blob.
 -  The blob URL is stored in the database (canvasJsonPath, filePath) as the reference to the artifact.
 
 ## Auth and Collaboration Model
@@ -35,8 +36,9 @@
 - Every project has a single owner (Clerk user id).
 - Projects can include additional collaborators.
 - Only authenticated users can access protected routes.
-- Only the owner or collaborator can muted project resources.
-- LiveBlock room tokens are issued only after verifying project membership.
+- Only the owner or a matching collaborator can access project resources; project metadata mutations (rename and delete) are owner-only.
+- The Shared project list resolves projects by matching the signed-in user's primary Clerk email against `project_collaborators.email`. Workspace access checks accept the owner or a matching collaborator.
+- Liveblocks room tokens are issued only after verifying project membership.
 
 ## Starter system designs
 

@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import {
   Folder,
   FolderOpen,
@@ -25,16 +26,17 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs"
-import type { MockProject } from "@/lib/mock-projects"
+import type { ProjectDto } from "@/lib/projects"
 import { cn } from "@/lib/utils"
 
 export interface ProjectSidebarProps {
   isOpen: boolean
   onClose: () => void
-  projects: MockProject[]
+  ownedProjects: ProjectDto[]
+  sharedProjects: ProjectDto[]
   onCreateProject: () => void
-  onRenameProject: (project: MockProject) => void
-  onDeleteProject: (project: MockProject) => void
+  onRenameProject: (project: ProjectDto) => void
+  onDeleteProject: (project: ProjectDto) => void
 }
 
 interface ProjectEmptyStateProps {
@@ -62,10 +64,10 @@ function ProjectEmptyState({
 }
 
 interface ProjectListItemProps {
-  project: MockProject
+  project: ProjectDto
   canManage: boolean
-  onRename: (project: MockProject) => void
-  onDelete: (project: MockProject) => void
+  onRename: (project: ProjectDto) => void
+  onDelete: (project: ProjectDto) => void
 }
 
 function ProjectListItem({
@@ -75,16 +77,21 @@ function ProjectListItem({
   onDelete,
 }: ProjectListItemProps) {
   return (
-    <div className="flex items-center gap-2 rounded-lg px-2 py-2 transition-colors hover:bg-elevated">
-      <Folder className="size-4 shrink-0 text-copy-faint" />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-copy-secondary">
-          {project.name}
-        </p>
-        <p className="truncate font-mono text-[0.6875rem] text-copy-faint">
-          {project.slug}
-        </p>
-      </div>
+    <div className="flex items-center gap-1 rounded-lg pr-1 transition-colors hover:bg-elevated">
+      <Link
+        href={`/editor/${project.id}`}
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2"
+      >
+        <Folder className="size-4 shrink-0 text-copy-faint" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium text-copy-secondary">
+            {project.name}
+          </p>
+          <p className="truncate font-mono text-[0.6875rem] text-copy-faint">
+            {project.id}
+          </p>
+        </div>
+      </Link>
 
       {canManage ? (
         <DropdownMenu>
@@ -121,10 +128,10 @@ function ProjectListItem({
 }
 
 interface ProjectListProps {
-  projects: MockProject[]
+  projects: ProjectDto[]
   canManage: boolean
-  onRename: (project: MockProject) => void
-  onDelete: (project: MockProject) => void
+  onRename: (project: ProjectDto) => void
+  onDelete: (project: ProjectDto) => void
 }
 
 function ProjectList({
@@ -151,18 +158,12 @@ function ProjectList({
 export function ProjectSidebar({
   isOpen,
   onClose,
-  projects,
+  ownedProjects,
+  sharedProjects,
   onCreateProject,
   onRenameProject,
   onDeleteProject,
 }: ProjectSidebarProps) {
-  const ownedProjects = projects.filter(
-    (project) => project.access === "owner"
-  )
-  const sharedProjects = projects.filter(
-    (project) => project.access === "collaborator"
-  )
-
   return (
     <>
       {isOpen ? (

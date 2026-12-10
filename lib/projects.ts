@@ -1,12 +1,12 @@
-import { desc, eq } from "drizzle-orm"
+import { and, desc, eq, ne, sql } from "drizzle-orm"
 
-import { projects, type Project } from "@/db/schema"
+import { projectCollaborators, projects, type Project } from "@/db/schema"
 import { db } from "@/lib/db"
+import { isProjectId } from "@/lib/project-id"
+
+export { isProjectId }
 
 export const DEFAULT_PROJECT_NAME = "Untitled Project"
-
-const PROJECT_ID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export interface ProjectDto {
   id: string
@@ -26,9 +26,9 @@ export type ParsedProjectName =
   | { ok: true; name: string }
   | { ok: false; error: string }
 
-export function isProjectId(value: string): boolean {
-  return PROJECT_ID_PATTERN.test(value)
-}
+export type ParsedCreateProjectInput =
+  | { ok: true; id: string | null; name: string }
+  | { ok: false; error: string }
 
 export function toProjectDto(project: Project): ProjectDto {
   return {
@@ -42,20 +42,38 @@ export function toProjectDto(project: Project): ProjectDto {
   }
 }
 
-export function parseCreateProjectInput(body: unknown): ParsedProjectName {
+export function parseCreateProjectInput(
+  body: unknown
+): ParsedCreateProjectInput {
   if (body === undefined) {
-    return { ok: true, name: DEFAULT_PROJECT_NAME }
+    return { ok: true, id: null, name: DEFAULT_PROJECT_NAME }
   }
 
   if (!isJsonObject(body)) {
     return { ok: false, error: "Request body must be a JSON object" }
   }
 
-  if (body.name === undefined || body.name === null) {
-    return { ok: true, name: DEFAULT_PROJECT_NAME }
+  let id: string | null = null
+
+  if (body.id !== undefined && body.id !== null) {
+    if (typeof body.id !== "string" || !isProjectId(body.id)) {
+      return { ok: false, error: "Invalid project ID" }
+    }
+
+    id = body.id
   }
 
-  return parseProjectName(body.name)
+  if (body.name === undefined || body.name === null) {
+    return { ok: true, id, name: DEFAULT_PROJECT_NAME }
+  }
+
+  const parsedName = parseProjectName(body.name)
+
+  if (!parsedName.ok) {
+    return parsedName
+  }
+
+  return { ok: true, id, name: parsedName.name }
 }
 
 export function parseRenameProjectInput(body: unknown): ParsedProjectName {
@@ -78,20 +96,82 @@ export async function listProjectsForUser(
   return rows.map(toProjectDto)
 }
 
-export async function createProjectForUser(
-  ownerId: string,
-  name: string
-): Promise<ProjectDto> {
-  const [project] = await db
-    .insert(projects)
-    .values({ ownerId, name })
-    .returning()
+export async function listSharedProjectsForUser(
+  email: string,
+  ownerId: string
+): Promise<ProjectDto[]> {
+  const normalizedEmail = email.trim().toLowerCase()
 
-  if (!project) {
-    throw new Error("Failed to create project")
+  if (normalizedEmail.length === 0) {
+    return []
   }
 
-  return toProjectDto(project)
+  const rows = await db
+    .select({ project: projects })
+    .from(projectCollaborators)
+    .innerJoin(projects, eq(projectCollaborators.projectId, projects.id))
+    .where(
+      and(
+        sql`lower(${projectCollaborators.email}) = ${normalizedEmail}`,
+        ne(projects.ownerId, ownerId)
+      )
+    )
+    .orderBy(desc(projects.createdAt))
+
+  return rows.map((row) => toProjectDto(row.project))
+}
+
+export async function getProjectForUser(
+  projectId: string,
+  ownerId: string,
+  email: string | null
+): Promise<ProjectDto | null> {
+  const [project] = await db
+    .select()
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1)
+
+  if (!project) {
+    return null
+  }
+
+  if (project.ownerId === ownerId) {
+    return toProjectDto(project)
+  }
+
+  const normalizedEmail = email?.trim().toLowerCase() ?? ""
+
+  if (normalizedEmail.length === 0) {
+    return null
+  }
+
+  const [collaborator] = await db
+    .select({ id: projectCollaborators.id })
+    .from(projectCollaborators)
+    .where(
+      and(
+        eq(projectCollaborators.projectId, projectId),
+        sql`lower(${projectCollaborators.email}) = ${normalizedEmail}`
+      )
+    )
+    .limit(1)
+
+  return collaborator ? toProjectDto(project) : null
+}
+
+export async function createProjectForUser(
+  ownerId: string,
+  name: string,
+  id: string | null = null
+): Promise<ProjectDto | null> {
+  const [project] = await db
+    .insert(projects)
+    .values({ ...(id === null ? {} : { id }), ownerId, name })
+    .onConflictDoNothing({ target: projects.id })
+    .returning()
+
+  return project ? toProjectDto(project) : null
 }
 
 export async function renameProjectForUser(

@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 06 — Project API routes: list, create, rename, and delete are implemented against Drizzle and verified; wiring the editor UI to the API is next.
+- Feature 07 — Wire editor home: the sidebar and project dialogs are wired to the project API; Feature 07 is complete.
 
 ## Completed
 
@@ -54,19 +54,31 @@ change.
   - Enforced owner-only mutations: unknown projects return `404`, non-owner mutations return `403`.
   - Added explicit `auth()` checks returning `401` from every route and changed the proxy to return `401` JSON for signed-out `/api/*` requests instead of redirecting.
   - Kept the editor UI on mock data; no UI wiring was added.
+- Feature 07 — Wire editor home:
+  - Made `/editor` a server-fetching page: owned projects and shared projects are loaded in parallel and passed into the sidebar with no client-side fetch for the initial render.
+  - Added shared-project lookup by the signed-in user's primary Clerk email and membership checks for workspace access.
+  - Added `hooks/use-project-actions.ts` for create, rename, and delete dialog state and mutation calls.
+  - Create generates a short suffix, builds a slug-based room ID, calls `POST /api/projects`, and navigates to `/editor/[projectID]`.
+  - Rename stores the target project ID and current name, calls `PATCH`, and refreshes the route on success.
+  - Delete calls `DELETE`; it redirects to `/editor` when the active workspace is removed and refreshes otherwise.
+  - Added the create dialog room-ID preview, rename prefill, delete confirmation, and inline API error messages.
+  - Added a minimal `/editor/[projectID]` workspace shell with owner/collaborator access checks.
+  - Replaced the mock project source with real project DTOs and removed `lib/mock-projects.ts` and `hooks/use-project-dialogs.ts`.
+  - Changed project IDs to room IDs (`slug + short suffix`) stored as `text`; `POST /api/projects` accepts a validated client ID and returns `409` for duplicates.
 
 ## In Progress
 
-- None — Feature 06 is complete and the editor UI still uses `lib/mock-projects.ts`.
+- None — Feature 07 is complete.
 
 ## Next Up
 
-- Wire the editor sidebar and project dialogs to `/api/projects`, then replace `lib/mock-projects.ts` with database-backed data.
+- Build the collaborative canvas and Liveblocks room shell on `/editor/[projectID]`; the minimal workspace route is now in place.
 
 ## Open Questions
 
 - Should `project_collaborators.email` be normalized (lowercased) on write, or is the unique constraint exact-match only?
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
+- Should generated room IDs cap the slug length? They are currently unbounded and used in URLs and Liveblocks room IDs.
 
 ## Architecture Decisions
 
@@ -85,20 +97,24 @@ change.
 - Clerk's `colorNeutral` and `colorBorder` are contrast-role variables, not surface tokens: Clerk generates its `neutralAlpha*` text/icon/hover scales from `colorNeutral` and its `borderAlpha*` scales from `colorBorder`. On this dark-only theme both must map to light Ghost AI text tokens, otherwise outline buttons and ghost actions render dark-on-dark.
 - Auth screens live in `app/(auth)` with a two-panel desktop layout and a form-only mobile layout.
 - `/editor` currently renders the editor chrome shell; canvas content is added by the later canvas feature.
-- The editor UI still uses `lib/mock-projects.ts` as its project source; it exposes an `owner` / `collaborator` access field so the sidebar can hide manage actions for shared projects. The `/api/projects` routes now exist but are not wired to the UI yet.
-- Project dialog state, form state, and loading state live in `hooks/use-project-dialogs.ts`. Submitting closes and resets the dialog without mutating the mock list until the UI is wired to the projects API.
-- `EditorShell` owns the sidebar open state and the project dialogs; `ProjectSidebar` receives projects and action callbacks as props. Owner-only checks in the sidebar are presentation only; the project API enforces ownership at every mutation boundary.
+- The editor UI uses database-backed project DTOs passed from the `/editor` server page; `lib/mock-projects.ts` was removed. Owned and shared projects are separate props.
+- Project dialog state, form state, loading state, and API mutations live in `hooks/use-project-actions.ts`. Create navigates to the new workspace, rename refreshes the route, and delete redirects from the active workspace or refreshes.
+- `EditorShell` owns sidebar state, project actions, and an optional active project; `ProjectSidebar` receives `ownedProjects` / `sharedProjects` and action callbacks. Owner-only checks in the sidebar are presentation only; the project API enforces ownership at every mutation boundary.
 - Sidebar project actions use the Base UI `dropdown-menu` primitive generated by shadcn. Existing generated `components/ui/*` files were not edited.
 - The mobile sidebar scrim is below the `md` breakpoint and closes the sidebar on outside tap. The desktop sidebar remains a floating overlay without a scrim.
 - Drizzle is the ORM: schemas live in `db/schema`, the cached `pg` pool and client in `lib/db.ts`, and generated SQL migrations in `drizzle/`. Migrations are generated with `npm run db:generate` and applied with `npm run db:migrate`; `db:studio` opens Drizzle Studio.
 - Drizzle uses snake_case database identifiers and camelCase TypeScript keys. `updated_at` is maintained by Drizzle's `$onUpdate` on ORM updates; raw SQL updates must set it explicitly or use a database trigger.
 - The Next.js runtime automatically loads `.env.local` first, then `.env`; `drizzle.config.ts` explicitly loads the same files for drizzle-kit commands. Standalone scripts must load the environment before importing `lib/db.ts`, because the `pg` pool reads `DATABASE_URL` at module evaluation.
 - The database remains the existing Prisma Postgres instance; only the ORM changed. The `ppg` schema is Prisma Postgres platform internals and must not be dropped.
-- Project API routes are owner-scoped: `GET /api/projects` lists only projects whose `owner_id` matches the authenticated Clerk user ID. Shared/collaborator listing is deferred until the collaborator flow is built.
+- Project API routes are owner-scoped for mutations: `GET /api/projects` lists projects whose `owner_id` matches the authenticated Clerk user ID. Shared projects are resolved server-side by matching the signed-in user's primary Clerk email against `project_collaborators.email`; collaborator listing is not exposed through the API yet.
 - Clerk's `auth.protect()` returns `404` for signed-out non-document requests, so API routes call `auth()` and return `401` explicitly. The proxy handles the same `401` for signed-out `/api/*` requests before a handler runs.
-- Project mutations validate the request body and UUID first (`400`), return `404` for unknown projects, and `403` when the project exists but belongs to another user. Both checks happen before any write.
-- API responses use `{ project }`, `{ projects }`, or `{ error }` shapes. Project DTOs expose the UUID, name, description, status, canvas path, and ISO timestamps, but not `ownerId`.
-- `POST /api/projects` defaults an absent or `null` name to `Untitled Project`; explicit whitespace-only names are rejected. IDs come from the schema's `uuid().defaultRandom()` strategy; no sequential IDs are generated by the API.
+- Project mutations validate the request body and room ID first (`400`), return `404` for unknown projects, `403` for non-owner mutations, and `409` for duplicate create IDs. Both access checks happen before any write.
+- API responses use `{ project }`, `{ projects }`, or `{ error }` shapes. Project DTOs expose the room ID, name, description, status, canvas path, and ISO timestamps, but not `ownerId`.
+- `POST /api/projects` defaults an absent or `null` name to `Untitled Project`; explicit whitespace-only names are rejected. A valid client-generated room ID is accepted so the create preview matches the stored project; an omitted ID falls back to a UUID. No sequential IDs are generated.
+- Project IDs are also Liveblocks room IDs: a slugified project name plus a six-character random suffix. `projects.id` and `project_collaborators.project_id` are `text`, and the migration drops and re-adds the foreign key around the type change so PostgreSQL can alter both columns. Renaming a project keeps its room ID stable.
+- `/editor` fetches owned and shared projects on the server in parallel; the client only fetches for create, rename, and delete mutations.
+- `/editor/[projectID]` is the workspace route. It verifies project membership with `getProjectForUser` and renders the shared editor chrome around a minimal workspace placeholder until the canvas feature lands.
+- The create dialog generates a suffix when it opens, so the room-ID preview stays stable while the user types. Delete compares the target project ID with the active workspace ID to decide between redirecting home and refreshing.
 - Project API routes are dynamic because `auth()` reads request state; no route caching or `dynamic` config is used under Cache Components.
 
 ## Session Notes
@@ -153,3 +169,12 @@ change.
 - Review fix: project names containing NUL characters (`\u0000`) are now rejected by the shared parser before insert, because PostgreSQL text columns cannot store them; ordinary names and the `Untitled Project` default are unchanged.
 - Review fix: corrected the environment-loading note so it only claims automatic loading for the Next.js runtime and `drizzle.config.ts`; standalone scripts must load `.env.local` before importing `lib/db.ts`.
 - Open question recorded for per-owner project quotas and paginated/capped `GET /api/projects` results; not implemented because Feature 06 only specifies owner-scoped CRUD.
+- Feature 07 added `lib/project-id.ts`, `lib/current-user.ts`, `hooks/use-project-actions.ts`, `components/editor/editor-workspace.tsx`, `app/editor/[projectID]/page.tsx`, and the generated `drizzle/0001_wise_princess_powerful.sql` / `drizzle/0002_slim_tana_nile.sql` migrations.
+- Feature 07 modified `db/schema/project.ts`, `lib/projects.ts`, `app/api/projects/route.ts`, `app/editor/page.tsx`, `components/editor/editor-shell.tsx`, `components/editor/project-sidebar.tsx`, and `components/editor/project-dialogs.tsx`.
+- Feature 07 removed `lib/mock-projects.ts` and `hooks/use-project-dialogs.ts`; no generated `components/ui/*` files were changed.
+- Migration note: the first generated type-change migration failed because it altered the FK column before dropping the constraint. The failed migration artifacts were removed, then two generated migrations were applied: drop the FK and change both columns to `text`, then re-add the FK. `projects.id` and `project_collaborators.project_id` are now `text`; the cascade FK is intact.
+- Feature 07 data smoke test passed: slug/Unicode/UUID room-ID validation, duplicate-ID rejection, create/list/rename/delete, case-insensitive shared-project lookup, owner/collaborator/stranger access checks, and forbidden mutations. All temporary rows were deleted.
+- Feature 07 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `node node_modules/eslint/bin/eslint.js .`, and `npm run build` (compiled in 26.3s; TypeScript 51s; `/editor/[projectID]` registered).
+- Feature 07 HTTP smoke test passed on a production server: unauthenticated `GET`/`POST`/`PATCH`/`DELETE` project requests returned `401`, `/editor` and `/editor/smoke-project-abc123` returned `307` to `/sign-in`, and `/sign-in` returned `200`.
+- Feature 07 refinement: room suffixes come from `crypto.getRandomValues` (three bytes rendered as six hex characters) instead of `crypto.randomUUID`, so the create dialog also works outside secure browser contexts. The delete action compares the target project ID with the active workspace ID passed into the hook rather than parsing `usePathname()`. A 500-generation suffix smoke test, `tsc`, ESLint, and the production build passed after the refinement.
+- Authenticated browser testing of create/rename/delete was not possible without a Clerk test session; the mutation paths were verified at the data layer and by the production build.
