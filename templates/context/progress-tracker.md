@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 05 — Drizzle data layer: the schema, client, and initial migration are in place and verified; the Project CRUD API is next.
+- Feature 06 — Project API routes: list, create, rename, and delete are implemented against Drizzle and verified; wiring the editor UI to the API is next.
 
 ## Completed
 
@@ -47,14 +47,21 @@ change.
   - Added `db:generate`, `db:migrate`, and `db:studio` scripts.
   - Generated and applied `drizzle/0000_init.sql`, then verified tables, indexes, constraints, the status enum, and an empty `db.select().from(projects)` query.
   - Dropped the empty `User` / `Post` tables and the `prisma` metadata schema; the `ppg` schema was left untouched.
+- Feature 06 — Project API routes:
+  - Added `GET /api/projects` returning only the signed-in user's owned projects.
+  - Added `POST /api/projects` with a default `Untitled Project` name and schema-generated UUID IDs.
+  - Added `PATCH /api/projects/[projectID]` for renaming and `DELETE /api/projects/[projectID]` for deletion.
+  - Enforced owner-only mutations: unknown projects return `404`, non-owner mutations return `403`.
+  - Added explicit `auth()` checks returning `401` from every route and changed the proxy to return `401` JSON for signed-out `/api/*` requests instead of redirecting.
+  - Kept the editor UI on mock data; no UI wiring was added.
 
 ## In Progress
 
-- Feature 05 — Drizzle data layer is ready; the Project API routes and persistence wiring are next.
+- None — Feature 06 is complete and the editor UI still uses `lib/mock-projects.ts`.
 
 ## Next Up
 
-- Implement the Project CRUD API against `db/schema/project.ts`, then replace `lib/mock-projects.ts` with database-backed data.
+- Wire the editor sidebar and project dialogs to `/api/projects`, then replace `lib/mock-projects.ts` with database-backed data.
 
 ## Open Questions
 
@@ -71,21 +78,27 @@ change.
 - The editor navbar is a fixed 3.5rem bar; the project sidebar is fixed below it and slides with transforms, so opening it never reflows the canvas.
 - Feature UI uses the Tailwind token utilities exposed in `globals.css`: `bg-page`, `bg-surface`, `bg-elevated`, `bg-subtle`, `border-line`, `border-line-subtle`, `text-copy`, `text-copy-secondary`, `text-copy-muted`, `text-copy-faint`, `bg-brand`, `text-brand`, `bg-ai`, and `text-ai-text`.
 - The reusable dialog pattern wraps the generated shadcn Dialog primitives instead of modifying `components/ui/dialog.tsx`.
-- Clerk middleware performs early signed-out redirects for every non-public route, while protected server resources also call `auth.protect()`. `createRouteMatcher` is not used because it is deprecated in `@clerk/nextjs` 7.
+- Clerk middleware performs early signed-out redirects for page routes and returns `401` JSON for signed-out `/api/*` requests, while protected server resources also verify `auth()`. `createRouteMatcher` is not used because it is deprecated in `@clerk/nextjs` 7.
 - Sign-in and sign-up destinations are read from the standard `NEXT_PUBLIC_CLERK_SIGN_IN_URL` and `NEXT_PUBLIC_CLERK_SIGN_UP_URL` variables with `/sign-in` and `/sign-up` fallbacks. Relative paths and absolute URLs are supported: the full value is shared with `ClerkProvider`, `clerkMiddleware`, and redirects, while only its pathname is used for public-route matching.
 - Clerk uses the `dark` theme from `@clerk/ui/themes`; appearance variables map to Ghost AI CSS tokens rather than literal colors.
 - Clerk's `colorNeutral` and `colorBorder` are contrast-role variables, not surface tokens: Clerk generates its `neutralAlpha*` text/icon/hover scales from `colorNeutral` and its `borderAlpha*` scales from `colorBorder`. On this dark-only theme both must map to light Ghost AI text tokens, otherwise outline buttons and ghost actions render dark-on-dark.
 - Auth screens live in `app/(auth)` with a two-panel desktop layout and a form-only mobile layout.
 - `/editor` currently renders the editor chrome shell; canvas content is added by the later canvas feature.
-- Feature 04 uses `lib/mock-projects.ts` as the only project source; it exposes an `owner` / `collaborator` access field so the sidebar can hide manage actions for shared projects. No API or persistence is wired yet.
-- Project dialog state, form state, and loading state live in `hooks/use-project-dialogs.ts`. Submitting closes and resets the dialog without mutating the mock list until the projects API feature lands.
-- `EditorShell` owns the sidebar open state and the project dialogs; `ProjectSidebar` receives projects and action callbacks as props. Owner-only checks in the sidebar are presentation only and must also be enforced at every mutation boundary later.
+- The editor UI still uses `lib/mock-projects.ts` as its project source; it exposes an `owner` / `collaborator` access field so the sidebar can hide manage actions for shared projects. The `/api/projects` routes now exist but are not wired to the UI yet.
+- Project dialog state, form state, and loading state live in `hooks/use-project-dialogs.ts`. Submitting closes and resets the dialog without mutating the mock list until the UI is wired to the projects API.
+- `EditorShell` owns the sidebar open state and the project dialogs; `ProjectSidebar` receives projects and action callbacks as props. Owner-only checks in the sidebar are presentation only; the project API enforces ownership at every mutation boundary.
 - Sidebar project actions use the Base UI `dropdown-menu` primitive generated by shadcn. Existing generated `components/ui/*` files were not edited.
 - The mobile sidebar scrim is below the `md` breakpoint and closes the sidebar on outside tap. The desktop sidebar remains a floating overlay without a scrim.
 - Drizzle is the ORM: schemas live in `db/schema`, the cached `pg` pool and client in `lib/db.ts`, and generated SQL migrations in `drizzle/`. Migrations are generated with `npm run db:generate` and applied with `npm run db:migrate`; `db:studio` opens Drizzle Studio.
 - Drizzle uses snake_case database identifiers and camelCase TypeScript keys. `updated_at` is maintained by Drizzle's `$onUpdate` on ORM updates; raw SQL updates must set it explicitly or use a database trigger.
 - Drizzle config and runtime load `.env.local` first, then `.env`, matching the Next.js secret placement for CLI commands and standalone scripts.
 - The database remains the existing Prisma Postgres instance; only the ORM changed. The `ppg` schema is Prisma Postgres platform internals and must not be dropped.
+- Project API routes are owner-scoped: `GET /api/projects` lists only projects whose `owner_id` matches the authenticated Clerk user ID. Shared/collaborator listing is deferred until the collaborator flow is built.
+- Clerk's `auth.protect()` returns `404` for signed-out non-document requests, so API routes call `auth()` and return `401` explicitly. The proxy handles the same `401` for signed-out `/api/*` requests before a handler runs.
+- Project mutations validate the request body and UUID first (`400`), return `404` for unknown projects, and `403` when the project exists but belongs to another user. Both checks happen before any write.
+- API responses use `{ project }`, `{ projects }`, or `{ error }` shapes. Project DTOs expose the UUID, name, description, status, canvas path, and ISO timestamps, but not `ownerId`.
+- `POST /api/projects` defaults an absent or `null` name to `Untitled Project`; explicit whitespace-only names are rejected. IDs come from the schema's `uuid().defaultRandom()` strategy; no sequential IDs are generated by the API.
+- Project API routes are dynamic because `auth()` reads request state; no route caching or `dynamic` config is used under Cache Components.
 
 ## Session Notes
 
@@ -129,3 +142,10 @@ change.
 - Feature 05 final verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `node node_modules/eslint/bin/eslint.js .`, and `npm run build` (compiled in 12.4s; TypeScript 10.1s; all 7 static pages generated).
 - Note: `npx tsc` and `npm run lint` stalled on this OneDrive path; invoking the local binaries directly completed normally.
 - `LayoutProps` in `app/layout.tsx` is a Next.js-generated global in `.next/types`; run `npm run build` before a standalone `tsc` check after deleting `.next`.
+- Feature 06 added `lib/api.ts` (JSON body/error helpers), `lib/projects.ts` (project DTOs, validation, owner-scoped queries), `app/api/projects/route.ts` (list/create), and `app/api/projects/[projectID]/route.ts` (rename/delete).
+- Feature 06 modified `proxy.ts` to return `401 { "error": "Unauthorized" }` for signed-out `/api/*` requests; page routes still redirect to sign-in.
+- Feature 06 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `node node_modules/eslint/bin/eslint.js .`, and `npm run build` (compiled in 19.1s; TypeScript 9.9s; both API routes registered as dynamic).
+- Authenticated HTTP smoke testing is unavailable without a second Clerk session; the 403 path was verified at the data layer instead.
+- `tsx` database smoke test passed: create/list/rename/delete, non-owner rename and delete returned `forbidden`, missing and already-deleted projects returned `not_found`, UUID IDs were generated, `updated_at` advanced on rename, and default/trimmed/invalid name parsing behaved as specified. All temporary rows were deleted.
+- HTTP smoke test passed on a production server: unauthenticated `GET`, `POST`, `PATCH`, and `DELETE` to the project routes all returned `401 {"error":"Unauthorized"}`, while `/editor` still returned `307` to `/sign-in`.
+- No UI files, mock data, or generated `components/ui/*` files were changed in Feature 06.

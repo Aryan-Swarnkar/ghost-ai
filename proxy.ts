@@ -15,6 +15,10 @@ export default clerkMiddleware(
     const { isAuthenticated, redirectToSignIn } = await auth()
 
     if (!isAuthenticated) {
+      if (request.nextUrl.pathname.startsWith("/api/")) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 })
+      }
+
       return redirectToSignIn()
     }
   },
