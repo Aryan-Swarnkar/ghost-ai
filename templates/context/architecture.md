@@ -7,7 +7,7 @@
 | Framework | Next.js + TypeScript        |  Full stack app with servers/client boundaries. |
 | UI        | Tailwind + shadcn/ui        |    Component composition and styling. |
 | Auth      | Clerk                |   User Identity and Route Protection. |
-| Database  | Prisma + PostgreSQL  |   Relational Metadata: Projects, Collaborators, Specs, Task Runs. |
+| Database  | Drizzle ORM + PostgreSQL    |   Relational Metadata: Projects, Collaborators, Specs, Task Runs. |
 | Canvas   | Liveblock + React Flow               |      Real time collaborative canvas, presents and cursors. |
 |  Background tasks. | Trigger.dev         |  Durable AI generation workflows. |
 |   Artifact storage.| Vercel Blob        |   Canvas snapshots and generated markdown specs.|
@@ -16,9 +16,10 @@
 
 - `app/api` —  Authenticated request handlers, input validation, ownership checks, task triggering, and persistence.
 - `trigger` —  Long running background jobs, AI design generation and spec generation.
-- `lib` — Shared infrastructure, Prisma client access control helpers and utilities.
+- `lib` — Shared infrastructure, Drizzle client access control helpers and utilities.
 - `components` — UI composition: canvas surfaces, sidebar, dialogues, and interactive elements.
-- `prisma` -  Database Schema and generated client output.
+- `db` — Drizzle table definitions and relations under `db/schema`; `lib/db.ts` owns the cached `pg` pool and Drizzle client.
+- `drizzle` — Generated SQL migration files and metadata produced by `drizzle-kit generate`, applied with `drizzle-kit migrate`.
 - `data` -  Legacy Local Directory, not used for new artifacts.
 
 ## Storage Model

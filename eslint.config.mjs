@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Synced AI-agent skills are instructions and third-party scripts, not app code:
+    ".agents/**",
+    "skills/**",
   ]),
 ]);
 
