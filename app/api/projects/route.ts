@@ -43,7 +43,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const project = await createProjectForUser(userId, input.name)
+    const project = await createProjectForUser(userId, input.name, input.id)
+
+    if (!project) {
+      return jsonError(409, "Project ID already exists")
+    }
+
     return Response.json({ project }, { status: 201 })
   } catch (error) {
     console.error("Failed to create project", error)

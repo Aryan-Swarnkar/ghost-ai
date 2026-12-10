@@ -4,14 +4,25 @@ import { useState } from "react"
 
 import { EditorHome } from "@/components/editor/editor-home"
 import { EditorNavbar } from "@/components/editor/editor-navbar"
+import { EditorWorkspace } from "@/components/editor/editor-workspace"
 import { ProjectDialogs } from "@/components/editor/project-dialogs"
 import { ProjectSidebar } from "@/components/editor/project-sidebar"
-import { useProjectDialogs } from "@/hooks/use-project-dialogs"
-import { mockProjects } from "@/lib/mock-projects"
+import { useProjectActions } from "@/hooks/use-project-actions"
+import type { ProjectDto } from "@/lib/projects"
 
-export function EditorShell() {
+export interface EditorShellProps {
+  ownedProjects: ProjectDto[]
+  sharedProjects: ProjectDto[]
+  activeProject?: ProjectDto | null
+}
+
+export function EditorShell({
+  ownedProjects,
+  sharedProjects,
+  activeProject = null,
+}: EditorShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const projectDialogs = useProjectDialogs()
+  const projectActions = useProjectActions(activeProject?.id ?? null)
 
   return (
     <div className="min-h-svh bg-page">
@@ -22,13 +33,18 @@ export function EditorShell() {
       <ProjectSidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
-        projects={mockProjects}
-        onCreateProject={projectDialogs.openCreate}
-        onRenameProject={projectDialogs.openRename}
-        onDeleteProject={projectDialogs.openDelete}
+        ownedProjects={ownedProjects}
+        sharedProjects={sharedProjects}
+        onCreateProject={projectActions.openCreate}
+        onRenameProject={projectActions.openRename}
+        onDeleteProject={projectActions.openDelete}
       />
-      <EditorHome onCreateProject={projectDialogs.openCreate} />
-      <ProjectDialogs dialogs={projectDialogs} />
+      {activeProject ? (
+        <EditorWorkspace project={activeProject} />
+      ) : (
+        <EditorHome onCreateProject={projectActions.openCreate} />
+      )}
+      <ProjectDialogs actions={projectActions} />
     </div>
   )
 }

@@ -8,6 +8,20 @@
       "when": 1796912780955,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796922247313,
+      "tag": "0001_wise_princess_powerful",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796922276892,
+      "tag": "0002_slim_tana_nile",
+      "breakpoints": true
     }
   ]
 }

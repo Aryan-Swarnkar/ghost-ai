@@ -14,7 +14,9 @@ export const projectStatus = pgEnum('project_status', ['DRAFT', 'ARCHIVED']);
 export const projects = pgTable(
   'projects',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
     ownerId: text('owner_id').notNull(),
     name: text('name').notNull(),
     description: text('description'),
@@ -38,7 +40,7 @@ export const projectCollaborators = pgTable(
   'project_collaborators',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    projectId: uuid('project_id')
+    projectId: text('project_id')
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
