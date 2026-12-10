@@ -43,14 +43,16 @@
 
 ## Data and Storage
 
-- Project Metadata and relationships belong in postgresql equal via prisma.
-- Canvas snapshot and generated specs belong in Versal blob: Prisma stores only the blob URL reference.
+- Project metadata and relationships belong in PostgreSQL via Drizzle.
+- Canvas snapshots and generated specs belong in Vercel Blob: Drizzle stores only the blob URL reference.
 - Do not store large generated content directly in the database.
 - Task run records are first-class relational data, treat ownership and run ID's as verified before any token issuance.
 
 ## File Organization
 
-- `lib//` — Shared infrastructure: Prisma Client, Auth Helpers, utilities.
+- `db/schema/` — Drizzle table definitions, relations, and inferred types.
+- `lib/` — Shared infrastructure: Drizzle client, Auth Helpers, utilities.
+- `drizzle/` — Generated SQL migrations; never edit by hand, regenerate with `db:generate`.
 - `trigger/` —  All durable background tasks and AI workflows.
 - `components/` —  UI composition only, no business logic.
 - `app/api/` —  Route handlers for auth, triggering, and persistence.
