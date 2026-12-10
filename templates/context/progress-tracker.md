@@ -66,6 +66,7 @@ change.
 ## Open Questions
 
 - Should `project_collaborators.email` be normalized (lowercased) on write, or is the unique constraint exact-match only?
+- Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
 
 ## Architecture Decisions
 
@@ -91,7 +92,7 @@ change.
 - The mobile sidebar scrim is below the `md` breakpoint and closes the sidebar on outside tap. The desktop sidebar remains a floating overlay without a scrim.
 - Drizzle is the ORM: schemas live in `db/schema`, the cached `pg` pool and client in `lib/db.ts`, and generated SQL migrations in `drizzle/`. Migrations are generated with `npm run db:generate` and applied with `npm run db:migrate`; `db:studio` opens Drizzle Studio.
 - Drizzle uses snake_case database identifiers and camelCase TypeScript keys. `updated_at` is maintained by Drizzle's `$onUpdate` on ORM updates; raw SQL updates must set it explicitly or use a database trigger.
-- Drizzle config and runtime load `.env.local` first, then `.env`, matching the Next.js secret placement for CLI commands and standalone scripts.
+- The Next.js runtime automatically loads `.env.local` first, then `.env`; `drizzle.config.ts` explicitly loads the same files for drizzle-kit commands. Standalone scripts must load the environment before importing `lib/db.ts`, because the `pg` pool reads `DATABASE_URL` at module evaluation.
 - The database remains the existing Prisma Postgres instance; only the ORM changed. The `ppg` schema is Prisma Postgres platform internals and must not be dropped.
 - Project API routes are owner-scoped: `GET /api/projects` lists only projects whose `owner_id` matches the authenticated Clerk user ID. Shared/collaborator listing is deferred until the collaborator flow is built.
 - Clerk's `auth.protect()` returns `404` for signed-out non-document requests, so API routes call `auth()` and return `401` explicitly. The proxy handles the same `401` for signed-out `/api/*` requests before a handler runs.
@@ -149,3 +150,6 @@ change.
 - `tsx` database smoke test passed: create/list/rename/delete, non-owner rename and delete returned `forbidden`, missing and already-deleted projects returned `not_found`, UUID IDs were generated, `updated_at` advanced on rename, and default/trimmed/invalid name parsing behaved as specified. All temporary rows were deleted.
 - HTTP smoke test passed on a production server: unauthenticated `GET`, `POST`, `PATCH`, and `DELETE` to the project routes all returned `401 {"error":"Unauthorized"}`, while `/editor` still returned `307` to `/sign-in`.
 - No UI files, mock data, or generated `components/ui/*` files were changed in Feature 06.
+- Review fix: project names containing NUL characters (`\u0000`) are now rejected by the shared parser before insert, because PostgreSQL text columns cannot store them; ordinary names and the `Untitled Project` default are unchanged.
+- Review fix: corrected the environment-loading note so it only claims automatic loading for the Next.js runtime and `drizzle.config.ts`; standalone scripts must load `.env.local` before importing `lib/db.ts`.
+- Open question recorded for per-owner project quotas and paginated/capped `GET /api/projects` results; not implemented because Feature 06 only specifies owner-scoped CRUD.

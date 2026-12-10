@@ -172,6 +172,10 @@ function parseProjectName(value: unknown): ParsedProjectName {
     return { ok: false, error: "Project name cannot be empty" }
   }
 
+  if (name.includes("\u0000")) {
+    return { ok: false, error: "Project name cannot contain null characters" }
+  }
+
   return { ok: true, name }
 }
 
