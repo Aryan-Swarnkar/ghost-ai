@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 07 — Wire editor home: the sidebar and project dialogs are wired to the project API; Feature 07 is complete.
+- Feature 08 — Editor workspace shell: server-side access checks, `AccessDenied`, active-room highlighting, canvas placeholder, and AI sidebar shell are implemented; Feature 08 is complete.
 
 ## Completed
 
@@ -65,20 +65,31 @@ change.
   - Added a minimal `/editor/[projectID]` workspace shell with owner/collaborator access checks.
   - Replaced the mock project source with real project DTOs and removed `lib/mock-projects.ts` and `hooks/use-project-dialogs.ts`.
   - Changed project IDs to room IDs (`slug + short suffix`) stored as `text`; `POST /api/projects` accepts a validated client ID and returns `409` for duplicates.
+  - Opted `/editor/[projectID]` out of instant-navigation validation with `export const instant = false`; Clerk auth and project membership gate the whole page, so blocking navigation is intentional.
+- Feature 08 — Editor workspace shell:
+  - Renamed the workspace route to `/editor/[roomId]` and kept it a server component with access checks before rendering.
+  - Added `lib/project-access.ts` with `getCurrentIdentity()` and `getProjectAccess()`, covering owner and case-insensitive collaborator access.
+  - Signed-out visitors redirect to the configured sign-in URL; missing, invalid, and unauthorized rooms render `AccessDenied`.
+  - Added `components/editor/access/denied.tsx` with a centered lock icon, short message, and link back to `/editor`.
+  - Extended the editor navbar with the active project name, a disabled share placeholder, and a working AI sidebar toggle.
+  - Added `components/editor/ai-sidebar.tsx` as a fixed right-side placeholder for future AI chat.
+  - Added a full-viewport canvas placeholder with the project name and room ID, and highlighted the active room in `ProjectSidebar` with `aria-current`.
+  - Replaced `getProjectForUser` in `lib/projects.ts` with the shared `getProjectAccess` helper; project listings remain server-fetched.
 
 ## In Progress
 
-- None — Feature 07 is complete.
+- None — Feature 08 is complete.
 
 ## Next Up
 
-- Build the collaborative canvas and Liveblocks room shell on `/editor/[projectID]`; the minimal workspace route is now in place.
+- Build the collaborative canvas and Liveblocks room shell inside `/editor/[roomId]`.
 
 ## Open Questions
 
 - Should `project_collaborators.email` be normalized (lowercased) on write, or is the unique constraint exact-match only?
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
 - Should generated room IDs cap the slug length? They are currently unbounded and used in URLs and Liveblocks room IDs.
+- Should the workspace project sidebar open by default so the active room highlight is immediately visible? Feature 08 keeps the existing closed-by-default floating sidebar behavior.
 
 ## Architecture Decisions
 
@@ -87,7 +98,7 @@ change.
 - `cn()` is provided by the `cn` package and re-exported from `lib/utils.ts` (requires Node 22+).
 - The application is dark-only: dark tokens are applied at `:root`, with the `dark` class present on `<html>` so generated `dark:` variants activate.
 - Generated `components/ui/*` files are protected and must not be hand-edited. Add new primitives with `npx shadcn@latest add <name>`.
-- Editor chrome state is controlled by the parent screen: `EditorNavbar` receives `isSidebarOpen` / `onToggleSidebar`, and `ProjectSidebar` receives `isOpen` / `onClose`.
+- Editor chrome state is controlled by the parent screen: `EditorNavbar` receives `isSidebarOpen` / `onToggleSidebar` plus optional workspace name and AI-sidebar state; `ProjectSidebar` receives `isOpen` / `onClose` and `activeProjectId`.
 - The editor navbar is a fixed 3.5rem bar; the project sidebar is fixed below it and slides with transforms, so opening it never reflows the canvas.
 - Feature UI uses the Tailwind token utilities exposed in `globals.css`: `bg-page`, `bg-surface`, `bg-elevated`, `bg-subtle`, `border-line`, `border-line-subtle`, `text-copy`, `text-copy-secondary`, `text-copy-muted`, `text-copy-faint`, `bg-brand`, `text-brand`, `bg-ai`, and `text-ai-text`.
 - The reusable dialog pattern wraps the generated shadcn Dialog primitives instead of modifying `components/ui/dialog.tsx`.
@@ -99,7 +110,7 @@ change.
 - `/editor` currently renders the editor chrome shell; canvas content is added by the later canvas feature.
 - The editor UI uses database-backed project DTOs passed from the `/editor` server page; `lib/mock-projects.ts` was removed. Owned and shared projects are separate props.
 - Project dialog state, form state, loading state, and API mutations live in `hooks/use-project-actions.ts`. Create navigates to the new workspace, rename refreshes the route, and delete redirects from the active workspace or refreshes.
-- `EditorShell` owns sidebar state, project actions, and an optional active project; `ProjectSidebar` receives `ownedProjects` / `sharedProjects` and action callbacks. Owner-only checks in the sidebar are presentation only; the project API enforces ownership at every mutation boundary.
+- `EditorShell` owns sidebar state, AI-sidebar state, project actions, and an optional active project; `ProjectSidebar` receives `ownedProjects` / `sharedProjects`, `activeProjectId`, and action callbacks. Owner-only checks in the sidebar are presentation only; the project API enforces ownership at every mutation boundary.
 - Sidebar project actions use the Base UI `dropdown-menu` primitive generated by shadcn. Existing generated `components/ui/*` files were not edited.
 - The mobile sidebar scrim is below the `md` breakpoint and closes the sidebar on outside tap. The desktop sidebar remains a floating overlay without a scrim.
 - Drizzle is the ORM: schemas live in `db/schema`, the cached `pg` pool and client in `lib/db.ts`, and generated SQL migrations in `drizzle/`. Migrations are generated with `npm run db:generate` and applied with `npm run db:migrate`; `db:studio` opens Drizzle Studio.
@@ -113,9 +124,13 @@ change.
 - `POST /api/projects` defaults an absent or `null` name to `Untitled Project`; explicit whitespace-only names are rejected. A valid client-generated room ID is accepted so the create preview matches the stored project; an omitted ID falls back to a UUID. No sequential IDs are generated.
 - Project IDs are also Liveblocks room IDs: a slugified project name plus a six-character random suffix. `projects.id` and `project_collaborators.project_id` are `text`, and the migration drops and re-adds the foreign key around the type change so PostgreSQL can alter both columns. Renaming a project keeps its room ID stable.
 - `/editor` fetches owned and shared projects on the server in parallel; the client only fetches for create, rename, and delete mutations.
-- `/editor/[projectID]` is the workspace route. It verifies project membership with `getProjectForUser` and renders the shared editor chrome around a minimal workspace placeholder until the canvas feature lands.
+- `/editor/[roomId]` is the workspace route. It resolves the Clerk identity and project access through `lib/project-access.ts` before rendering; missing, invalid, and unauthorized rooms render `AccessDenied` rather than the 404 page.
 - The create dialog generates a suffix when it opens, so the room-ID preview stays stable while the user types. Delete compares the target project ID with the active workspace ID to decide between redirecting home and refreshing.
 - Project API routes are dynamic because `auth()` reads request state; no route caching or `dynamic` config is used under Cache Components.
+- `/editor/[roomId]` exports `instant = false` because request-time Clerk auth and project access checks must resolve before any meaningful editor UI can render; Next.js still prerenders and streams the route, but instant-navigation validation is disabled for this segment.
+- Project access for the workspace is centralized in `lib/project-access.ts`: `getCurrentIdentity()` returns the Clerk user ID plus primary email, and `getProjectAccess()` accepts the owner or a collaborator matched by lowercase email.
+- The workspace reuses `EditorShell`, `EditorNavbar`, and `ProjectSidebar`. The navbar shows the active project name, a disabled share placeholder, and an AI toggle; the active room is highlighted with `aria-current`.
+- The right AI sidebar is a fixed transform-animated placeholder panel. No Liveblocks, React Flow, AI chat, or sharing behavior is wired yet.
 
 ## Session Notes
 
@@ -178,3 +193,11 @@ change.
 - Feature 07 HTTP smoke test passed on a production server: unauthenticated `GET`/`POST`/`PATCH`/`DELETE` project requests returned `401`, `/editor` and `/editor/smoke-project-abc123` returned `307` to `/sign-in`, and `/sign-in` returned `200`.
 - Feature 07 refinement: room suffixes come from `crypto.getRandomValues` (three bytes rendered as six hex characters) instead of `crypto.randomUUID`, so the create dialog also works outside secure browser contexts. The delete action compares the target project ID with the active workspace ID passed into the hook rather than parsing `usePathname()`. A 500-generation suffix smoke test, `tsc`, ESLint, and the production build passed after the refinement.
 - Authenticated browser testing of create/rename/delete was not possible without a Clerk test session; the mutation paths were verified at the data layer and by the production build.
+- Instant-navigation fix verified in an authenticated browser session: direct loads and client navigations to the editor workspace (then `[projectID]`, now `[roomId]`) render with no uncached-data Insight. `npx tsc --noEmit`, `npm run lint`, and `npm run build` pass. The separate `pg` SSL-mode warning remains until `DATABASE_URL` is updated.
+- Feature 08 added `lib/project-access.ts`, `components/editor/access/denied.tsx`, `components/editor/ai-sidebar.tsx`, and `app/editor/[roomId]/page.tsx`.
+- Feature 08 modified `components/editor/editor-navbar.tsx`, `components/editor/editor-shell.tsx`, `components/editor/editor-workspace.tsx`, `components/editor/project-sidebar.tsx`, and `lib/projects.ts`; the old `app/editor/[projectID]` page was renamed to `app/editor/[roomId]`. No generated `components/ui/*` files were changed.
+- Feature 08 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `node node_modules/eslint/bin/eslint.js .`, and `npm run build` (route `/editor/[roomId]` registered).
+- Feature 08 data smoke test passed: owner access, collaborator access with a mixed-case email, stranger `forbidden`, missing project `not_found`, and invalid room ID `not_found`. The temporary project row was deleted.
+- Feature 08 HTTP smoke test passed on a production server: `/editor` and `/editor/smoke-room-abc123` returned `307` to `/sign-in` with a redirect URL, `/sign-in` returned `200`, and `/api/projects` returned `401`.
+- Authenticated visual testing of the workspace and `AccessDenied` was unavailable without a Clerk test session; the access paths were verified at the data layer and by the production build.
+- The workspace route segment is now `[roomId]`; the project API route remains `app/api/projects/[projectID]`.

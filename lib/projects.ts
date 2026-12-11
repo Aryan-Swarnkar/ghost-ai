@@ -121,45 +121,6 @@ export async function listSharedProjectsForUser(
   return rows.map((row) => toProjectDto(row.project))
 }
 
-export async function getProjectForUser(
-  projectId: string,
-  ownerId: string,
-  email: string | null
-): Promise<ProjectDto | null> {
-  const [project] = await db
-    .select()
-    .from(projects)
-    .where(eq(projects.id, projectId))
-    .limit(1)
-
-  if (!project) {
-    return null
-  }
-
-  if (project.ownerId === ownerId) {
-    return toProjectDto(project)
-  }
-
-  const normalizedEmail = email?.trim().toLowerCase() ?? ""
-
-  if (normalizedEmail.length === 0) {
-    return null
-  }
-
-  const [collaborator] = await db
-    .select({ id: projectCollaborators.id })
-    .from(projectCollaborators)
-    .where(
-      and(
-        eq(projectCollaborators.projectId, projectId),
-        sql`lower(${projectCollaborators.email}) = ${normalizedEmail}`
-      )
-    )
-    .limit(1)
-
-  return collaborator ? toProjectDto(project) : null
-}
-
 export async function createProjectForUser(
   ownerId: string,
   name: string,
