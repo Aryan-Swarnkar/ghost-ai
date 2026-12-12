@@ -13,7 +13,7 @@ export interface CurrentIdentity {
 }
 
 export type ProjectAccessResult =
-  | { ok: true; project: ProjectDto }
+  | { ok: true; project: ProjectDto; isOwner: boolean }
   | { ok: false; reason: "not_found" | "forbidden" }
 
 export async function getCurrentIdentity(): Promise<CurrentIdentity | null> {
@@ -48,7 +48,7 @@ export async function getProjectAccess(
   }
 
   if (project.ownerId === identity.userId) {
-    return { ok: true, project: toProjectDto(project) }
+    return { ok: true, project: toProjectDto(project), isOwner: true }
   }
 
   const normalizedEmail = identity.email?.trim().toLowerCase() ?? ""
@@ -69,6 +69,6 @@ export async function getProjectAccess(
     .limit(1)
 
   return collaborator
-    ? { ok: true, project: toProjectDto(project) }
+    ? { ok: true, project: toProjectDto(project), isOwner: false }
     : { ok: false, reason: "forbidden" }
 }

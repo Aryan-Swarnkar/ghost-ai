@@ -15,6 +15,8 @@ export interface EditorNavbarProps {
   isSidebarOpen: boolean
   onToggleSidebar: () => void
   projectName?: string
+  isShareOpen?: boolean
+  onOpenShare?: () => void
   isAiSidebarOpen?: boolean
   onToggleAiSidebar?: () => void
 }
@@ -23,6 +25,8 @@ export function EditorNavbar({
   isSidebarOpen,
   onToggleSidebar,
   projectName,
+  isShareOpen = false,
+  onOpenShare,
   isAiSidebarOpen = false,
   onToggleAiSidebar,
 }: EditorNavbarProps) {
@@ -60,38 +64,38 @@ export function EditorNavbar({
       </div>
 
       <div className="flex items-center justify-end gap-1.5">
+        {onOpenShare ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-haspopup="dialog"
+            aria-expanded={isShareOpen}
+            onClick={onOpenShare}
+          >
+            <Share2 />
+            <span className="hidden sm:inline">Share</span>
+          </Button>
+        ) : null}
         {onToggleAiSidebar ? (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled
-              title="Sharing is coming soon"
-              aria-label="Share project (coming soon)"
-            >
-              <Share2 />
-              <span className="hidden sm:inline">Share</span>
-            </Button>
-            <Button
-              id="ai-sidebar-toggle"
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={
-                isAiSidebarOpen ? "Close AI sidebar" : "Open AI sidebar"
-              }
-              aria-expanded={isAiSidebarOpen}
-              aria-controls="ai-sidebar"
-              onClick={onToggleAiSidebar}
-            >
-              {isAiSidebarOpen ? (
-                <PanelRightClose className="size-5" />
-              ) : (
-                <PanelRightOpen className="size-5" />
-              )}
-            </Button>
-          </>
+          <Button
+            id="ai-sidebar-toggle"
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={
+              isAiSidebarOpen ? "Close AI sidebar" : "Open AI sidebar"
+            }
+            aria-expanded={isAiSidebarOpen}
+            aria-controls="ai-sidebar"
+            onClick={onToggleAiSidebar}
+          >
+            {isAiSidebarOpen ? (
+              <PanelRightClose className="size-5" />
+            ) : (
+              <PanelRightOpen className="size-5" />
+            )}
+          </Button>
         ) : null}
         <UserButton />
       </div>

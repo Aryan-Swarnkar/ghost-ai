@@ -38,6 +38,7 @@
 - Only authenticated users can access protected routes.
 - Only the owner or a matching collaborator can access project resources; project metadata mutations (rename and delete) are owner-only.
 - The Shared project list resolves projects by matching the signed-in user's primary Clerk email against `project_collaborators.email`. Workspace access checks accept the owner or a matching collaborator.
+- Collaborators are stored by normalized email. The owner can invite and remove collaborators; the owner and collaborators can read the collaborator list. Clerk's Backend API supplies profile names and avatars, with email-only fallbacks. No local user table is maintained.
 - Liveblocks room tokens are issued only after verifying project membership.
 
 ## Starter system designs

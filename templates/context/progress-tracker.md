@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 08 — Editor workspace shell: server-side access checks, `AccessDenied`, active-room highlighting, canvas placeholder, and AI sidebar shell are implemented; Feature 08 is complete.
+- Feature 09 — Share dialog: owner-only collaborator management, read-only collaborator access, Clerk-enriched profiles, and project-link copying are implemented; Feature 09 is complete.
 
 ## Completed
 
@@ -75,10 +75,20 @@ change.
   - Added `components/editor/ai-sidebar.tsx` as a fixed right-side placeholder for future AI chat.
   - Added a full-viewport canvas placeholder with the project name and room ID, and highlighted the active room in `ProjectSidebar` with `aria-current`.
   - Replaced `getProjectForUser` in `lib/projects.ts` with the shared `getProjectAccess` helper; project listings remain server-fetched.
+- Feature 09 — Share dialog:
+  - Added a working `Share` button to the workspace navbar and a share dialog with invite, collaborator list, remove, and copy-link actions.
+  - Added `GET` and `POST /api/projects/[projectID]/collaborators` plus `DELETE /api/projects/[projectID]/collaborators/[collaboratorId]`.
+  - Enforced owner-only invite and remove actions on the server; collaborators can read the list but cannot manage access.
+  - Added `lib/clerk-users.ts` to enrich stored collaborator emails with Clerk display names and avatars in batches, falling back to email-only rows when no Clerk user is found.
+  - Added `lib/collaborators.ts` for collaborator DTOs, email validation, lowercase normalization, case-insensitive duplicate detection, and database mutations.
+  - Added `hooks/use-share-dialog.ts` and `components/editor/share-dialog.tsx`; the dialog fetches fresh collaborators when opened and updates local state after invites and removals.
+  - Copy link writes the absolute `/editor/[roomId]` URL to the clipboard and shows `Copied!` for two seconds.
+  - Added the generated shadcn `avatar` primitive. No local user table was added and no database migration was required.
+  - Extended `getProjectAccess()` with `isOwner` so the workspace can pass a server-derived access level into the client.
 
 ## In Progress
 
-- None — Feature 08 is complete.
+- None — Feature 09 is complete.
 
 ## Next Up
 
@@ -86,7 +96,6 @@ change.
 
 ## Open Questions
 
-- Should `project_collaborators.email` be normalized (lowercased) on write, or is the unique constraint exact-match only?
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
 - Should generated room IDs cap the slug length? They are currently unbounded and used in URLs and Liveblocks room IDs.
 - Should the workspace project sidebar open by default so the active room highlight is immediately visible? Feature 08 keeps the existing closed-by-default floating sidebar behavior.
@@ -117,7 +126,7 @@ change.
 - Drizzle uses snake_case database identifiers and camelCase TypeScript keys. `updated_at` is maintained by Drizzle's `$onUpdate` on ORM updates; raw SQL updates must set it explicitly or use a database trigger.
 - The Next.js runtime automatically loads `.env.local` first, then `.env`; `drizzle.config.ts` explicitly loads the same files for drizzle-kit commands. Standalone scripts must load the environment before importing `lib/db.ts`, because the `pg` pool reads `DATABASE_URL` at module evaluation.
 - The database remains the existing Prisma Postgres instance; only the ORM changed. The `ppg` schema is Prisma Postgres platform internals and must not be dropped.
-- Project API routes are owner-scoped for mutations: `GET /api/projects` lists projects whose `owner_id` matches the authenticated Clerk user ID. Shared projects are resolved server-side by matching the signed-in user's primary Clerk email against `project_collaborators.email`; collaborator listing is not exposed through the API yet.
+- Project API routes are owner-scoped for mutations: `GET /api/projects` lists projects whose `owner_id` matches the authenticated Clerk user ID. Shared projects are resolved server-side by matching the signed-in user's primary Clerk email against `project_collaborators.email`. The collaborator API now exposes listing to project members and invite/remove to the owner only.
 - Clerk's `auth.protect()` returns `404` for signed-out non-document requests, so API routes call `auth()` and return `401` explicitly. The proxy handles the same `401` for signed-out `/api/*` requests before a handler runs.
 - Project mutations validate the request body and room ID first (`400`), return `404` for unknown projects, `403` for non-owner mutations, and `409` for duplicate create IDs. Both access checks happen before any write.
 - API responses use `{ project }`, `{ projects }`, or `{ error }` shapes. Project DTOs expose the room ID, name, description, status, canvas path, and ISO timestamps, but not `ownerId`.
@@ -129,10 +138,18 @@ change.
 - Project API routes are dynamic because `auth()` reads request state; no route caching or `dynamic` config is used under Cache Components.
 - `/editor/[roomId]` exports `instant = false` because request-time Clerk auth and project access checks must resolve before any meaningful editor UI can render; Next.js still prerenders and streams the route, but instant-navigation validation is disabled for this segment.
 - Project access for the workspace is centralized in `lib/project-access.ts`: `getCurrentIdentity()` returns the Clerk user ID plus primary email, and `getProjectAccess()` accepts the owner or a collaborator matched by lowercase email.
-- The workspace reuses `EditorShell`, `EditorNavbar`, and `ProjectSidebar`. The navbar shows the active project name, a disabled share placeholder, and an AI toggle; the active room is highlighted with `aria-current`.
-- The right AI sidebar is a fixed transform-animated placeholder panel. No Liveblocks, React Flow, AI chat, or sharing behavior is wired yet.
+- The workspace reuses `EditorShell`, `EditorNavbar`, and `ProjectSidebar`. The navbar shows the active project name, a working Share button, and an AI toggle; the active room is highlighted with `aria-current`.
+- The right AI sidebar is a fixed transform-animated placeholder panel. No Liveblocks, React Flow, or AI chat behavior is wired yet.
 - The AI sidebar is non-modal and has no focus trap. Closing it from its own close button restores focus to the navbar AI toggle after the panel is hidden; closing from the navbar toggle leaves focus on that toggle.
 - Shared project listings select distinct project rows, so multiple collaborator rows that match only because of case-insensitive email comparison cannot duplicate a project in the sidebar.
+- Collaborator emails are normalized to lowercase on write; duplicate detection and access checks are case-insensitive. No schema migration was needed because the existing unique constraint remains an additional exact-match guard.
+- Collaborator management lives in `lib/collaborators.ts`; routes stay thin and call shared list/invite/remove functions. `findProjectOwnership()` is exported from `lib/projects.ts` and is reused by project mutations and collaborator mutations.
+- `GET /api/projects/[projectID]/collaborators` requires project membership. `POST` and `DELETE` are owner-only and re-check ownership before any write; client-side hiding is presentation only.
+- Collaborator profile enrichment is best-effort: `lib/clerk-users.ts` batches emails in groups of 100 through the Clerk Backend API, maps `fullName` (then `username`) and `imageUrl`, and logs/falls back to email-only rows if Clerk is unavailable. No local user table is introduced.
+- The share dialog fetches the collaborator list when it opens instead of preloading it on every workspace visit. Invite and remove responses update local state directly; `cache: "no-store"` keeps the list fresh.
+- The navbar Share button is controlled by `EditorShell` and only appears for an active project. `canManageSharing` is derived from `getProjectAccess()` on the server and passed down; collaborators receive a read-only dialog without invite, remove, or copy actions.
+- Copy link is owner-only. It uses the current `window.location.origin` plus `/editor/[roomId]`; no environment variable or stored project URL is needed. The temporary `Copied!` state lasts two seconds.
+- The share dialog displays stored collaborators only (no owner row). It uses the generated Base UI `avatar` primitive and falls back to initials when Clerk has no image.
 
 ## Session Notes
 
@@ -208,3 +225,11 @@ change.
 - Review fix: the Feature 08 spec now documents the configured sign-in URL (`NEXT_PUBLIC_CLERK_SIGN_IN_URL`, fallback `/sign-in`) instead of a hardcoded path. No runtime change was needed: `ClerkProvider`, `clerkMiddleware`, and both server redirect sites already share the full `SIGN_IN_URL`, while public-route matching uses only its pathname.
 - Review fix verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `node node_modules/eslint/bin/eslint.js .`, and `npm run build` (route `/editor/[roomId]` registered).
 - Shared-project dedupe smoke test passed: a project with two case-variant collaborator rows was returned once, two shared projects were both returned, and a project owned by the lookup user was excluded. All temporary rows were deleted.
+- Feature 09 command used: `npx shadcn@latest add avatar -y`.
+- Feature 09 added `lib/clerk-users.ts`, `lib/collaborators.ts`, `app/api/projects/[projectID]/collaborators/route.ts`, `app/api/projects/[projectID]/collaborators/[collaboratorId]/route.ts`, `hooks/use-share-dialog.ts`, `components/editor/share-dialog.tsx`, and the generated `components/ui/avatar.tsx`.
+- Feature 09 modified `components/editor/editor-navbar.tsx`, `components/editor/editor-shell.tsx`, `app/editor/[roomId]/page.tsx`, `lib/project-access.ts`, and `lib/projects.ts`; no existing generated `components/ui/*` file was edited.
+- Feature 09 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `node node_modules/eslint/bin/eslint.js .`, and `npm run build` (both collaborator API routes registered as dynamic).
+- Feature 09 data smoke test passed: mixed-case invite was normalized, duplicate and owner self-invites returned `already_exists` / `is_owner`, non-owner invite and remove returned `forbidden`, removal returned `not_found` on a repeat, a missing project returned `not_found`, malformed input and collaborator IDs were rejected, and unknown Clerk emails produced email-only DTOs. All temporary rows were deleted.
+- Feature 09 HTTP smoke test passed on a production server: unauthenticated `GET`, `POST`, and `DELETE` collaborator requests returned `401`; `/editor` and `/editor/smoke-room-abc123` returned `307` to sign-in; `/sign-in` returned `200`.
+- Feature 09 refinement: invite/remove/copy responses are tied to the dialog session, so a response that arrives after closing, reopening, or switching projects cannot mutate fresh state; invite is disabled until the initial collaborator list load completes. The `DELETE` response returns the removed row without a Clerk lookup.
+- Authenticated visual testing of the share dialog was unavailable without a Clerk test session; the access and mutation paths were verified at the data layer and by the production build.

@@ -39,6 +39,7 @@ export default async function EditorRoomPage({ params }: EditorRoomPageProps) {
       ownedProjects={ownedProjects}
       sharedProjects={sharedProjects}
       activeProject={access.project}
+      canManageSharing={access.isOwner}
     />
   )
 }

@@ -22,6 +22,10 @@ export type ProjectMutationResult =
   | { ok: true; project: ProjectDto }
   | { ok: false; reason: "not_found" | "forbidden" }
 
+export type ProjectOwnershipResult =
+  | { ok: true }
+  | { ok: false; reason: "not_found" | "forbidden" }
+
 export type ParsedProjectName =
   | { ok: true; name: string }
   | { ok: false; error: string }
@@ -140,7 +144,7 @@ export async function renameProjectForUser(
   ownerId: string,
   name: string
 ): Promise<ProjectMutationResult> {
-  const access = await findProjectAccess(projectId, ownerId)
+  const access = await findProjectOwnership(projectId, ownerId)
 
   if (!access.ok) {
     return access
@@ -163,7 +167,7 @@ export async function deleteProjectForUser(
   projectId: string,
   ownerId: string
 ): Promise<ProjectMutationResult> {
-  const access = await findProjectAccess(projectId, ownerId)
+  const access = await findProjectOwnership(projectId, ownerId)
 
   if (!access.ok) {
     return access
@@ -181,10 +185,10 @@ export async function deleteProjectForUser(
   return { ok: true, project: toProjectDto(project) }
 }
 
-async function findProjectAccess(
+export async function findProjectOwnership(
   projectId: string,
   ownerId: string
-): Promise<{ ok: true } | { ok: false; reason: "not_found" | "forbidden" }> {
+): Promise<ProjectOwnershipResult> {
   const [project] = await db
     .select({ ownerId: projects.ownerId })
     .from(projects)
