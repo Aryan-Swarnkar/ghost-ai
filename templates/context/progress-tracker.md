@@ -131,6 +131,8 @@ change.
 - Project access for the workspace is centralized in `lib/project-access.ts`: `getCurrentIdentity()` returns the Clerk user ID plus primary email, and `getProjectAccess()` accepts the owner or a collaborator matched by lowercase email.
 - The workspace reuses `EditorShell`, `EditorNavbar`, and `ProjectSidebar`. The navbar shows the active project name, a disabled share placeholder, and an AI toggle; the active room is highlighted with `aria-current`.
 - The right AI sidebar is a fixed transform-animated placeholder panel. No Liveblocks, React Flow, AI chat, or sharing behavior is wired yet.
+- The AI sidebar is non-modal and has no focus trap. Closing it from its own close button restores focus to the navbar AI toggle after the panel is hidden; closing from the navbar toggle leaves focus on that toggle.
+- Shared project listings select distinct project rows, so multiple collaborator rows that match only because of case-insensitive email comparison cannot duplicate a project in the sidebar.
 
 ## Session Notes
 
@@ -201,3 +203,8 @@ change.
 - Feature 08 HTTP smoke test passed on a production server: `/editor` and `/editor/smoke-room-abc123` returned `307` to `/sign-in` with a redirect URL, `/sign-in` returned `200`, and `/api/projects` returned `401`.
 - Authenticated visual testing of the workspace and `AccessDenied` was unavailable without a Clerk test session; the access paths were verified at the data layer and by the production build.
 - The workspace route segment is now `[roomId]`; the project API route remains `app/api/projects/[projectID]`.
+- Review fix: closing the AI sidebar from its own close button now returns focus to the navbar AI toggle after the panel is hidden; the sidebar remains non-modal without a focus trap.
+- Review fix: `listSharedProjectsForUser` now uses `selectDistinct({ project: projects })`, so case-variant collaborator emails cannot return the same shared project more than once while owner exclusion and case-insensitive matching are preserved.
+- Review fix: the Feature 08 spec now documents the configured sign-in URL (`NEXT_PUBLIC_CLERK_SIGN_IN_URL`, fallback `/sign-in`) instead of a hardcoded path. No runtime change was needed: `ClerkProvider`, `clerkMiddleware`, and both server redirect sites already share the full `SIGN_IN_URL`, while public-route matching uses only its pathname.
+- Review fix verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `node node_modules/eslint/bin/eslint.js .`, and `npm run build` (route `/editor/[roomId]` registered).
+- Shared-project dedupe smoke test passed: a project with two case-variant collaborator rows was returned once, two shared projects were both returned, and a project owned by the lookup user was excluded. All temporary rows were deleted.

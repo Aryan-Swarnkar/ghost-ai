@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { AiSidebar } from "@/components/editor/ai-sidebar"
 import { EditorHome } from "@/components/editor/editor-home"
@@ -24,10 +24,23 @@ export function EditorShell({
 }: EditorShellProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isAiSidebarOpen, setIsAiSidebarOpen] = useState(false)
+  const restoreAiToggleFocus = useRef(false)
   const projectActions = useProjectActions(activeProject?.id ?? null)
+
+  useEffect(() => {
+    if (!isAiSidebarOpen && restoreAiToggleFocus.current) {
+      restoreAiToggleFocus.current = false
+      document.getElementById("ai-sidebar-toggle")?.focus()
+    }
+  }, [isAiSidebarOpen])
 
   function toggleAiSidebar() {
     setIsAiSidebarOpen((open) => !open)
+  }
+
+  function closeAiSidebar() {
+    restoreAiToggleFocus.current = true
+    setIsAiSidebarOpen(false)
   }
 
   return (
@@ -52,10 +65,7 @@ export function EditorShell({
       {activeProject ? (
         <>
           <EditorWorkspace project={activeProject} />
-          <AiSidebar
-            isOpen={isAiSidebarOpen}
-            onClose={() => setIsAiSidebarOpen(false)}
-          />
+          <AiSidebar isOpen={isAiSidebarOpen} onClose={closeAiSidebar} />
         </>
       ) : (
         <EditorHome onCreateProject={projectActions.openCreate} />

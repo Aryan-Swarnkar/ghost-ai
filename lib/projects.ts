@@ -107,7 +107,7 @@ export async function listSharedProjectsForUser(
   }
 
   const rows = await db
-    .select({ project: projects })
+    .selectDistinct({ project: projects })
     .from(projectCollaborators)
     .innerJoin(projects, eq(projectCollaborators.projectId, projects.id))
     .where(

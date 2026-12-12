@@ -6,7 +6,10 @@ Build the `/editor/[roomId]` workspace shell with server-side access checks. No 
 
 before rendering:
 
-- Non-authenticated users redirect to `/sign-in`.
+- Non-authenticated users redirect to the configured sign-in URL
+  (`NEXT_PUBLIC_CLERK_SIGN_IN_URL`, falling back to `/sign-in` when unset).
+  The full configured value is shared with `ClerkProvider`, `clerkMiddleware`,
+  and server redirects; only its pathname is used for public-route matching.
 - Users without project access see `AccessDenied`.
 - Non-existent project also show `AccessDenied`.
 

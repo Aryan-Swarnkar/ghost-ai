@@ -74,6 +74,7 @@ export function EditorNavbar({
               <span className="hidden sm:inline">Share</span>
             </Button>
             <Button
+              id="ai-sidebar-toggle"
               type="button"
               variant="ghost"
               size="icon"
