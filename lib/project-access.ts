@@ -2,7 +2,7 @@ import { auth } from "@clerk/nextjs/server"
 import { and, eq, sql } from "drizzle-orm"
 
 import { projectCollaborators, projects } from "@/db/schema"
-import { getCurrentUserEmail } from "@/lib/current-user"
+import { getCurrentUserProfile } from "@/lib/current-user"
 import { db } from "@/lib/db"
 import { isProjectId } from "@/lib/project-id"
 import { toProjectDto, type ProjectDto } from "@/lib/projects"
@@ -10,6 +10,8 @@ import { toProjectDto, type ProjectDto } from "@/lib/projects"
 export interface CurrentIdentity {
   userId: string
   email: string | null
+  name: string
+  avatar: string
 }
 
 export type ProjectAccessResult =
@@ -23,9 +25,13 @@ export async function getCurrentIdentity(): Promise<CurrentIdentity | null> {
     return null
   }
 
+  const profile = await getCurrentUserProfile()
+
   return {
     userId,
-    email: await getCurrentUserEmail(),
+    email: profile.email,
+    name: profile.name,
+    avatar: profile.avatar,
   }
 }
 
@@ -71,4 +77,13 @@ export async function getProjectAccess(
   return collaborator
     ? { ok: true, project: toProjectDto(project), isOwner: false }
     : { ok: false, reason: "forbidden" }
+}
+
+export async function userHasProjectAccess(
+  roomId: string,
+  identity: CurrentIdentity
+): Promise<boolean> {
+  const access = await getProjectAccess(roomId, identity)
+
+  return access.ok
 }

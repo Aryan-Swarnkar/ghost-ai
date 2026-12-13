@@ -29,10 +29,8 @@ export function ShareDialog({
 }: ShareDialogProps) {
   const {
     isOpen,
-    collaborators,
+    list,
     email,
-    isLoading,
-    loadFailed,
     isInviting,
     removingId,
     copied,
@@ -98,7 +96,9 @@ export function ShareDialog({
                   type="submit"
                   form={INVITE_FORM_ID}
                   disabled={
-                    email.trim().length === 0 || isLoading || isInviting
+                    email.trim().length === 0 ||
+                    list.status === "loading" ||
+                    isInviting
                   }
                 >
                   {isInviting ? (
@@ -127,27 +127,34 @@ export function ShareDialog({
           </>
         ) : null}
 
-        {error ? (
+        {list.status === "error" && list.error ? (
           <div
             role="alert"
             className="flex items-start justify-between gap-3 rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-sm text-error"
           >
+            <p>{list.error}</p>
+            <button
+              type="button"
+              className="shrink-0 text-xs font-medium underline underline-offset-2"
+              onClick={retryLoad}
+            >
+              Try again
+            </button>
+          </div>
+        ) : null}
+
+        {error ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-sm text-error"
+          >
             <p>{error}</p>
-            {loadFailed ? (
-              <button
-                type="button"
-                className="shrink-0 text-xs font-medium underline underline-offset-2"
-                onClick={retryLoad}
-              >
-                Try again
-              </button>
-            ) : null}
           </div>
         ) : null}
 
         <section
           aria-labelledby="share-collaborators-heading"
-          aria-busy={isLoading}
+          aria-busy={list.status === "loading"}
           className="space-y-2"
         >
           <div className="flex items-center justify-between">
@@ -157,14 +164,14 @@ export function ShareDialog({
             >
               Collaborators
             </h3>
-            {!isLoading && collaborators.length > 0 ? (
+            {list.status !== "loading" && list.items.length > 0 ? (
               <span className="text-xs text-copy-faint">
-                {collaborators.length}
+                {list.items.length}
               </span>
             ) : null}
           </div>
 
-          {isLoading ? (
+          {list.status === "loading" ? (
             <div
               role="status"
               className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-4 py-6 text-sm text-copy-muted"
@@ -172,9 +179,9 @@ export function ShareDialog({
               <Loader2 className="size-4 animate-spin" aria-hidden />
               Loading collaborators…
             </div>
-          ) : collaborators.length > 0 ? (
+          ) : list.items.length > 0 ? (
             <ul className="max-h-64 space-y-1 overflow-y-auto pr-1">
-              {collaborators.map((collaborator) => (
+              {list.items.map((collaborator) => (
                 <CollaboratorRow
                   key={collaborator.id}
                   collaborator={collaborator}
@@ -185,7 +192,7 @@ export function ShareDialog({
                 />
               ))}
             </ul>
-          ) : loadFailed ? null : (
+          ) : list.status === "error" ? null : (
             <div className="rounded-xl border border-dashed border-line px-4 py-6 text-center">
               <p className="text-sm text-copy-secondary">
                 No collaborators yet

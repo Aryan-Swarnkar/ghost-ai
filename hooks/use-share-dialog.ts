@@ -1,17 +1,27 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
+import {
+  createShareDialogState,
+  shareDialogReducer,
+  type ShareDialogAction,
+  type ShareListStatus,
+} from "@/hooks/share-dialog-state"
 import type { CollaboratorDto } from "@/lib/collaborators"
 
 const COPIED_FEEDBACK_MS = 2000
 
+export interface ShareDialogListState {
+  status: ShareListStatus
+  items: CollaboratorDto[]
+  error: string | null
+}
+
 export interface ShareDialogState {
   isOpen: boolean
-  collaborators: CollaboratorDto[]
+  list: ShareDialogListState
   email: string
-  isLoading: boolean
-  loadFailed: boolean
   isInviting: boolean
   removingId: string | null
   copied: boolean
@@ -100,137 +110,104 @@ function parseCollaboratorResponse(data: unknown): CollaboratorDto {
 export function useShareDialog(
   projectId: string | null = null
 ): ShareDialogState {
-  const [isOpen, setIsOpen] = useState(false)
-  const [collaborators, setCollaborators] = useState<CollaboratorDto[]>([])
-  const [email, setEmail] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
-  const [loadFailed, setLoadFailed] = useState(false)
-  const [isInviting, setIsInviting] = useState(false)
-  const [removingId, setRemovingId] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [state, setState] = useState(createShareDialogState)
   const loadController = useRef<AbortController | null>(null)
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const previousProjectId = useRef(projectId)
-  const dialogSession = useRef(0)
+  const requestCounter = useRef(0)
+  const loadSequence = useRef(0)
+  const isOpenRef = useRef(false)
+  const isMountedRef = useRef(true)
+
+  const update = useCallback((action: ShareDialogAction) => {
+    setState((current) => shareDialogReducer(current, action))
+  }, [])
 
   useEffect(() => {
+    isMountedRef.current = true
+
     return () => {
+      isMountedRef.current = false
       loadController.current?.abort()
-      if (copyTimer.current !== null) {
-        clearTimeout(copyTimer.current)
-      }
+      loadController.current = null
     }
   }, [])
 
   useEffect(() => {
-    if (previousProjectId.current === projectId) {
+    if (!state.copied) {
       return
     }
 
-    previousProjectId.current = projectId
-    loadController.current?.abort()
-    dialogSession.current += 1
-    setIsOpen(false)
-    setCollaborators([])
-    setEmail("")
-    setIsLoading(false)
-    setLoadFailed(false)
-    setIsInviting(false)
-    setRemovingId(null)
-    setCopied(false)
-    setError(null)
-  }, [projectId])
+    const feedbackEpoch = state.feedbackEpoch
+    const timer = setTimeout(() => {
+      update({ type: "copied-expired", feedbackEpoch })
+    }, COPIED_FEEDBACK_MS)
 
-  async function loadCollaborators() {
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [state.copied, state.copyToken, state.feedbackEpoch, update])
+
+  function startLoad() {
     if (!projectId) {
-      setCollaborators([])
-      setIsLoading(false)
-      setLoadFailed(false)
       return
     }
 
     loadController.current?.abort()
     const controller = new AbortController()
     loadController.current = controller
+    const requestId = requestCounter.current + 1
+    requestCounter.current = requestId
+    loadSequence.current += 1
 
-    setIsLoading(true)
-    setLoadFailed(false)
-    setError(null)
+    update({ type: "load-start", requestId })
 
-    try {
-      const response = await fetch(
-        `/api/projects/${projectId}/collaborators`,
-        {
-          cache: "no-store",
-          signal: controller.signal,
+    fetch(`/api/projects/${projectId}/collaborators`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(await requestError(response))
         }
-      )
 
-      if (!response.ok) {
-        throw new Error(await requestError(response))
-      }
+        const data: unknown = await response.json()
+        const items = parseCollaboratorsResponse(data)
 
-      const data: unknown = await response.json()
-      const nextCollaborators = parseCollaboratorsResponse(data)
+        if (!controller.signal.aborted) {
+          update({ type: "load-success", requestId, items })
+        }
+      })
+      .catch((loadFailure: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
 
-      if (!controller.signal.aborted) {
-        setCollaborators(nextCollaborators)
-        setLoadFailed(false)
-      }
-    } catch (loadError) {
-      if (controller.signal.aborted) {
-        return
-      }
-
-      setLoadFailed(true)
-      setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Could not load collaborators."
-      )
-    } finally {
-      if (!controller.signal.aborted) {
-        setIsLoading(false)
-      }
-    }
-  }
-
-  function resetCopyFeedback() {
-    if (copyTimer.current !== null) {
-      clearTimeout(copyTimer.current)
-      copyTimer.current = null
-    }
-
-    setCopied(false)
+        update({
+          type: "load-failure",
+          requestId,
+          error:
+            loadFailure instanceof Error
+              ? loadFailure.message
+              : "Could not load collaborators.",
+        })
+      })
+      .finally(() => {
+        if (loadController.current === controller) {
+          loadController.current = null
+        }
+      })
   }
 
   function openDialog() {
-    dialogSession.current += 1
-    resetCopyFeedback()
-    setCollaborators([])
-    setEmail("")
-    setIsLoading(true)
-    setLoadFailed(false)
-    setIsInviting(false)
-    setRemovingId(null)
-    setError(null)
-    setIsOpen(true)
-    void loadCollaborators()
+    isOpenRef.current = true
+    update({ type: "open" })
+    startLoad()
   }
 
   function closeDialog() {
-    dialogSession.current += 1
+    isOpenRef.current = false
     loadController.current?.abort()
-    resetCopyFeedback()
-    setIsOpen(false)
-    setCollaborators([])
-    setEmail("")
-    setIsLoading(false)
-    setLoadFailed(false)
-    setIsInviting(false)
-    setRemovingId(null)
-    setError(null)
+    loadController.current = null
+    update({ type: "close" })
   }
 
   function handleOpenChange(open: boolean) {
@@ -243,25 +220,26 @@ export function useShareDialog(
   }
 
   function updateEmail(value: string) {
-    setEmail(value)
-    setError(null)
+    update({ type: "set-email", email: value })
   }
 
   async function invite() {
-    if (!projectId || isLoading || isInviting) {
+    if (!projectId || state.isInviting || state.list.status === "loading") {
       return
     }
 
-    const trimmedEmail = email.trim()
+    const trimmedEmail = state.email.trim()
 
     if (trimmedEmail.length === 0) {
-      setError("Enter an email address.")
+      update({ type: "set-error", error: "Enter an email address." })
       return
     }
 
-    setIsInviting(true)
-    setError(null)
-    const session = dialogSession.current
+    const feedbackEpoch = state.feedbackEpoch
+    const startedWithReadyList = state.list.status === "ready"
+    const startSequence = loadSequence.current
+
+    update({ type: "invite-start" })
 
     try {
       const response = await fetch(
@@ -280,37 +258,40 @@ export function useShareDialog(
       const data: unknown = await response.json()
       const collaborator = parseCollaboratorResponse(data)
 
-      if (dialogSession.current !== session) {
-        return
-      }
+      update({
+        type: "invite-success",
+        feedbackEpoch,
+        collaborator,
+      })
 
-      setCollaborators((current) => [...current, collaborator])
-      setEmail("")
+      if (
+        isMountedRef.current &&
+        isOpenRef.current &&
+        (!startedWithReadyList || loadSequence.current !== startSequence)
+      ) {
+        startLoad()
+      }
     } catch (inviteError) {
-      if (dialogSession.current !== session) {
-        return
-      }
-
-      setError(
-        inviteError instanceof Error
-          ? inviteError.message
-          : "Could not invite this collaborator."
-      )
-    } finally {
-      if (dialogSession.current === session) {
-        setIsInviting(false)
-      }
+      update({
+        type: "invite-failure",
+        feedbackEpoch,
+        error:
+          inviteError instanceof Error
+            ? inviteError.message
+            : "Could not invite this collaborator.",
+      })
     }
   }
 
   async function remove(collaboratorId: string) {
-    if (!projectId || removingId !== null) {
+    if (!projectId || state.removingId !== null) {
       return
     }
 
-    setRemovingId(collaboratorId)
-    setError(null)
-    const session = dialogSession.current
+    const feedbackEpoch = state.feedbackEpoch
+    const startSequence = loadSequence.current
+
+    update({ type: "remove-start", collaboratorId })
 
     try {
       const response = await fetch(
@@ -322,27 +303,28 @@ export function useShareDialog(
         throw new Error(await requestError(response))
       }
 
-      if (dialogSession.current !== session) {
-        return
-      }
+      update({
+        type: "remove-success",
+        feedbackEpoch,
+        collaboratorId,
+      })
 
-      setCollaborators((current) =>
-        current.filter((collaborator) => collaborator.id !== collaboratorId)
-      )
+      if (
+        isMountedRef.current &&
+        isOpenRef.current &&
+        loadSequence.current !== startSequence
+      ) {
+        startLoad()
+      }
     } catch (removeError) {
-      if (dialogSession.current !== session) {
-        return
-      }
-
-      setError(
-        removeError instanceof Error
-          ? removeError.message
-          : "Could not remove this collaborator."
-      )
-    } finally {
-      if (dialogSession.current === session) {
-        setRemovingId(null)
-      }
+      update({
+        type: "remove-failure",
+        feedbackEpoch,
+        error:
+          removeError instanceof Error
+            ? removeError.message
+            : "Could not remove this collaborator.",
+      })
     }
   }
 
@@ -351,8 +333,8 @@ export function useShareDialog(
       return
     }
 
-    setError(null)
-    const session = dialogSession.current
+    const feedbackEpoch = state.feedbackEpoch
+    update({ type: "clear-error" })
 
     try {
       const url = new URL(
@@ -361,41 +343,32 @@ export function useShareDialog(
       ).toString()
       await navigator.clipboard.writeText(url)
 
-      if (dialogSession.current !== session) {
-        return
-      }
-
-      setCopied(true)
-
-      if (copyTimer.current !== null) {
-        clearTimeout(copyTimer.current)
-      }
-
-      copyTimer.current = setTimeout(() => {
-        setCopied(false)
-        copyTimer.current = null
-      }, COPIED_FEEDBACK_MS)
+      update({ type: "copy-success", feedbackEpoch })
     } catch {
-      if (dialogSession.current === session) {
-        setError("Could not copy the project link.")
-      }
+      update({
+        type: "copy-failure",
+        feedbackEpoch,
+        error: "Could not copy the project link.",
+      })
     }
   }
 
   function retryLoad() {
-    void loadCollaborators()
+    startLoad()
   }
 
   return {
-    isOpen,
-    collaborators,
-    email,
-    isLoading,
-    loadFailed,
-    isInviting,
-    removingId,
-    copied,
-    error,
+    isOpen: state.isOpen,
+    list: {
+      status: state.list.status,
+      items: state.list.items,
+      error: state.list.error,
+    },
+    email: state.email,
+    isInviting: state.isInviting,
+    removingId: state.removingId,
+    copied: state.copied,
+    error: state.error,
     openDialog,
     closeDialog,
     handleOpenChange,

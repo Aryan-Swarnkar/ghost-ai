@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 09 — Share dialog: owner-only collaborator management, read-only collaborator access, Clerk-enriched profiles, and project-link copying are implemented; Feature 09 is complete.
+- Feature 10 — Liveblocks setup: typed presence and user metadata, a lazily cached Liveblocks Node client, deterministic cursor colors, and the authenticated room-token route are implemented; Feature 10 is complete.
 
 ## Completed
 
@@ -85,20 +85,28 @@ change.
   - Copy link writes the absolute `/editor/[roomId]` URL to the clipboard and shows `Copied!` for two seconds.
   - Added the generated shadcn `avatar` primitive. No local user table was added and no database migration was required.
   - Extended `getProjectAccess()` with `isOwner` so the workspace can pass a server-derived access level into the client.
+- Feature 10 — Liveblocks setup:
+  - Configured `liveblocks.config.ts` with typed `Presence` (`cursor`, `isThinking`) and `UserMeta` (`id`, `name`, `avatar`, `color`); unused type maps fall back to Liveblocks defaults.
+  - Added `lib/liveblocks.ts` with a lazily cached `Liveblocks` Node client that reads `LIVEBLOCKS_SECRET_KEY` on first use.
+  - Added `lib/cursor-colors.ts` with a fixed ten-color palette and `getCursorColor(userId)`, a deterministic char-code hash.
+  - Added `POST /api/liveblocks-auth`: requires Clerk auth (`401`), reads and validates the `room` body field (`400`), verifies project access through `userHasProjectAccess` (`403`), ensures a private room exists with `getOrCreateRoom`, and returns a room-scoped access token with Clerk name, avatar, and deterministic cursor color.
+  - Added `userHasProjectAccess()` to `lib/project-access.ts` and enriched `getCurrentIdentity()` with the Clerk profile fields needed by the auth route.
+  - Documented `LIVEBLOCKS_SECRET_KEY` in `.env.example`.
 
 ## In Progress
 
-- None — Feature 09 is complete.
+- None — Feature 10 is complete.
 
 ## Next Up
 
-- Build the collaborative canvas and Liveblocks room shell inside `/editor/[roomId]`.
+- Build the collaborative canvas and Liveblocks room provider inside `/editor/[roomId]`.
 
 ## Open Questions
 
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
 - Should generated room IDs cap the slug length? They are currently unbounded and used in URLs and Liveblocks room IDs.
 - Should the workspace project sidebar open by default so the active room highlight is immediately visible? Feature 08 keeps the existing closed-by-default floating sidebar behavior.
+- Should deleting a project also delete its Liveblocks room? Feature 10 creates rooms lazily on first auth and does not delete them with the project row; room cleanup would keep Liveblocks storage in sync but is not specified yet.
 
 ## Architecture Decisions
 
@@ -150,6 +158,14 @@ change.
 - The navbar Share button is controlled by `EditorShell` and only appears for an active project. `canManageSharing` is derived from `getProjectAccess()` on the server and passed down; collaborators receive a read-only dialog without invite, remove, or copy actions.
 - Copy link is owner-only. It uses the current `window.location.origin` plus `/editor/[roomId]`; no environment variable or stored project URL is needed. The temporary `Copied!` state lasts two seconds.
 - The share dialog displays stored collaborators only (no owner row). It uses the generated Base UI `avatar` primitive and falls back to initials when Clerk has no image.
+- Share-dialog state is a project-keyed state machine in `hooks/share-dialog-state.ts`. The collaborator list explicitly tracks `idle`, `loading`, `ready`, and `error` plus a request ID, so only the latest load can apply. A successful mutation merges by collaborator ID when the list is ready; when the list is incomplete or a newer load started, it triggers a fresh load instead of appending to partial data. Dialog open/close changes only gate ephemeral feedback. `EditorShell` keys the share-dialog host by active project ID, so state and in-flight responses never cross projects. Load failures remain separate from mutation errors.
+- Liveblocks uses access-token auth: `prepareSession()` with Clerk profile metadata, `session.allow(room, ["*:write"])`, and `session.authorize()`. The token is scoped to one project room, and the route re-checks project membership before creating it. ID tokens were not used because they require per-user room permissions and the spec calls for a session token.
+- The Liveblocks Node client is lazily constructed on first use and cached on `globalThis`, so importing the route or building the app does not require `LIVEBLOCKS_SECRET_KEY`.
+- Project `roomId`s are Liveblocks room IDs. The auth route ensures the room exists with `getOrCreateRoom(room, { defaultAccesses: [] })`, which creates a private room only when needed; existing rooms are left unchanged.
+- The Liveblocks auth route returns `403` for both unknown and unauthorized projects, matching the boolean `userHasProjectAccess()` helper and avoiding project-ID enumeration at the token boundary.
+- Cursor colors come from a fixed ten-color palette and a stable char-code hash of the Clerk user ID. Palette order is part of the behavior; reordering it changes existing users' colors.
+- `getCurrentIdentity()` now includes the Clerk display name and avatar alongside the user ID and primary email, so the Liveblocks auth route can issue user metadata without a second Clerk profile lookup.
+- `liveblocks.config.ts` declares only `Presence` and `UserMeta`; omitted type maps fall back to Liveblocks defaults. The default empty `Storage`, `RoomEvent`, `ThreadMetadata`, and `RoomInfo` declarations were removed to clear `@typescript-eslint/no-empty-object-type`.
 
 ## Session Notes
 
@@ -232,4 +248,15 @@ change.
 - Feature 09 data smoke test passed: mixed-case invite was normalized, duplicate and owner self-invites returned `already_exists` / `is_owner`, non-owner invite and remove returned `forbidden`, removal returned `not_found` on a repeat, a missing project returned `not_found`, malformed input and collaborator IDs were rejected, and unknown Clerk emails produced email-only DTOs. All temporary rows were deleted.
 - Feature 09 HTTP smoke test passed on a production server: unauthenticated `GET`, `POST`, and `DELETE` collaborator requests returned `401`; `/editor` and `/editor/smoke-room-abc123` returned `307` to sign-in; `/sign-in` returned `200`.
 - Feature 09 refinement: invite/remove/copy responses are tied to the dialog session, so a response that arrives after closing, reopening, or switching projects cannot mutate fresh state; invite is disabled until the initial collaborator list load completes. The `DELETE` response returns the removed row without a Clerk lookup.
+- Review fix: the navbar Share button now has an explicit “Share project” accessible name on mobile; share-dialog load failures render independent recovery that survives email edits and copy-link actions; and a successful invite/remove from an earlier dialog session reloads the list when the dialog is open for the same project. In-flight list reads are canceled before current-session direct updates so a late read cannot overwrite them.
+- Review fix verification: TypeScript passed; scoped ESLint on the three changed files passed; `npm run build` passed after moving a OneDrive reparse-point-blocked `.next` directory aside and rebuilding. The repo-wide ESLint run still reports `@typescript-eslint/no-empty-object-type` errors in the untracked `liveblocks.config.ts` from the in-progress Liveblocks setup; that file was left untouched.
 - Authenticated visual testing of the share dialog was unavailable without a Clerk test session; the access and mutation paths were verified at the data layer and by the production build.
+- Share-dialog reconciliation refactor: extracted the pure `hooks/share-dialog-state.ts` reducer, keyed the share-dialog host by active project, modeled the list as `idle`/`loading`/`ready`/`error` with request IDs, and replaced session-based refetches with authoritative ID-based merges. A reducer scenario script covered stale loads, duplicate invites, remove filtering, stale copy/error feedback, close-during-load, invite-after-load-error, and stale mutation results; TypeScript, scoped ESLint, and `npm run build` passed. The build again hit the OneDrive reparse-point `EPERM` cleanup, so `.next` was moved aside, rebuilt, and the stale directory removed.
+- Feature 10 command used: `npm install @liveblocks/node@3.25.2`.
+- Feature 10 added `lib/liveblocks.ts`, `lib/cursor-colors.ts`, and `app/api/liveblocks-auth/route.ts`; completed the existing `liveblocks.config.ts`; modified `lib/current-user.ts`, `lib/project-access.ts`, and `.env.example`.
+- Feature 10 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, `node node_modules/eslint/bin/eslint.js .`, and `npm run build` (route `/api/liveblocks-auth` registered as dynamic).
+- Feature 10 Liveblocks smoke test passed against the configured secret: the cursor helper was deterministic, covered all 10 palette colors, the cached client returned the same instance, `getOrCreateRoom` created a private room (`defaultAccesses: []`), `session.authorize()` returned `200` with a token, and the temporary room was deleted.
+- Feature 10 data smoke test passed: `userHasProjectAccess` returned true for the owner and a case-insensitive collaborator, false for a stranger, and false for a missing room; the temporary project and collaborator rows were deleted.
+- Feature 10 HTTP smoke test passed on a dev server: `/sign-in` returned `200`, unauthenticated `POST /api/liveblocks-auth` returned `401 {"error":"Unauthorized"}`, and `/editor` returned `307` to sign-in. `npm run dev` reported Ready in 4.7s.
+- Authenticated HTTP testing of the Liveblocks auth route was unavailable without a Clerk test session; project access and Liveblocks token issuance were verified at the data/SDK layer.
+- `LIVEBLOCKS_SECRET_KEY` is server-only and documented in `.env.example`; the local `.env.local` value is not committed. No Liveblocks provider or room UI is wired yet.

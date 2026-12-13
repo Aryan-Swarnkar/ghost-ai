@@ -6,6 +6,13 @@
       "skillPath": "skills/clerk-nextjs-patterns/SKILL.md",
       "source": "clerk/skills",
       "sourceType": "github"
+    },
+    "liveblocks-best-practices": {
+      "commit": "20eb227093c6279863472bf2381939c35ab4208b",
+      "computedHash": "e6093721ad87393526c9803f05ca93a591ee6f208347a48c45d90b806fdf7323",
+      "skillPath": "skills/liveblocks-best-practices/SKILL.md",
+      "source": "liveblocks/skills",
+      "sourceType": "github"
     }
   },
   "version": 2

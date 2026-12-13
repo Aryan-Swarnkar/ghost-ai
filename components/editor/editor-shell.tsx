@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { AiSidebar } from "@/components/editor/ai-sidebar"
 import { EditorHome } from "@/components/editor/editor-home"
@@ -10,7 +10,10 @@ import { ProjectDialogs } from "@/components/editor/project-dialogs"
 import { ProjectSidebar } from "@/components/editor/project-sidebar"
 import { ShareDialog } from "@/components/editor/share-dialog"
 import { useProjectActions } from "@/hooks/use-project-actions"
-import { useShareDialog } from "@/hooks/use-share-dialog"
+import {
+  useShareDialog,
+  type ShareDialogState,
+} from "@/hooks/use-share-dialog"
 import type { ProjectDto } from "@/lib/projects"
 
 export interface EditorShellProps {
@@ -18,6 +21,37 @@ export interface EditorShellProps {
   sharedProjects: ProjectDto[]
   activeProject?: ProjectDto | null
   canManageSharing?: boolean
+}
+
+interface ShareDialogHostProps {
+  projectId: string | null
+  projectName: string
+  canManageAccess: boolean
+  children: (actions: ShareDialogState) => ReactNode
+}
+
+// EditorShell keys this host by active project ID, so share state and in-flight
+// responses from one project can never leak into another project's dialog.
+function ShareDialogHost({
+  projectId,
+  projectName,
+  canManageAccess,
+  children,
+}: ShareDialogHostProps) {
+  const shareDialog = useShareDialog(projectId)
+
+  return (
+    <>
+      {children(shareDialog)}
+      {projectId ? (
+        <ShareDialog
+          actions={shareDialog}
+          projectName={projectName}
+          canManageAccess={canManageAccess}
+        />
+      ) : null}
+    </>
+  )
 }
 
 export function EditorShell({
@@ -30,7 +64,6 @@ export function EditorShell({
   const [isAiSidebarOpen, setIsAiSidebarOpen] = useState(false)
   const restoreAiToggleFocus = useRef(false)
   const projectActions = useProjectActions(activeProject?.id ?? null)
-  const shareDialog = useShareDialog(activeProject?.id ?? null)
 
   useEffect(() => {
     if (!isAiSidebarOpen && restoreAiToggleFocus.current) {
@@ -50,15 +83,24 @@ export function EditorShell({
 
   return (
     <div className="min-h-svh bg-page">
-      <EditorNavbar
-        isSidebarOpen={isSidebarOpen}
-        onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
-        projectName={activeProject?.name}
-        isShareOpen={shareDialog.isOpen}
-        onOpenShare={activeProject ? shareDialog.openDialog : undefined}
-        isAiSidebarOpen={isAiSidebarOpen}
-        onToggleAiSidebar={activeProject ? toggleAiSidebar : undefined}
-      />
+      <ShareDialogHost
+        key={activeProject?.id ?? "no-active-project"}
+        projectId={activeProject?.id ?? null}
+        projectName={activeProject?.name ?? ""}
+        canManageAccess={canManageSharing}
+      >
+        {(shareDialog) => (
+          <EditorNavbar
+            isSidebarOpen={isSidebarOpen}
+            onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+            projectName={activeProject?.name}
+            isShareOpen={shareDialog.isOpen}
+            onOpenShare={activeProject ? shareDialog.openDialog : undefined}
+            isAiSidebarOpen={isAiSidebarOpen}
+            onToggleAiSidebar={activeProject ? toggleAiSidebar : undefined}
+          />
+        )}
+      </ShareDialogHost>
       <ProjectSidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -73,11 +115,6 @@ export function EditorShell({
         <>
           <EditorWorkspace project={activeProject} />
           <AiSidebar isOpen={isAiSidebarOpen} onClose={closeAiSidebar} />
-          <ShareDialog
-            actions={shareDialog}
-            projectName={activeProject.name}
-            canManageAccess={canManageSharing}
-          />
         </>
       ) : (
         <EditorHome onCreateProject={projectActions.openCreate} />

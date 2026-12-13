@@ -69,6 +69,7 @@ export function EditorNavbar({
             type="button"
             variant="outline"
             size="sm"
+            aria-label="Share project"
             aria-haspopup="dialog"
             aria-expanded={isShareOpen}
             onClick={onOpenShare}
