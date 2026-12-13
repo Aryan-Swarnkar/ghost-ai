@@ -22,16 +22,18 @@ function TextEditor() {
 In real use, you could store each editor's ID in Liveblocks storage:
 
 ```tsx
-import { useStorage, useMutation } from "@liveblocks/react/suspense";
+import { useMutation, useStorage } from "@liveblocks/react/suspense";
 import { useLiveblocksExtension } from "@liveblocks/react-tiptap";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { nanoid } from "nanoid";
 
 function TextEditors() {
   const editorIds = useStorage((root) => root.editorIds);
 
   const newEditor = useMutation(({ storage }) => {
     const newId = nanoid();
-    storage.get("editorsIds").push(newId);
+    storage.get("editorIds").push(newId);
   }, []);
 
   return (
@@ -39,14 +41,25 @@ function TextEditors() {
       {editorIds.map((editorId) => (
         <TextEditor key={editorId} field={editorId} />
       ))}
-      <button>New editor</button>
+      <button type="button" onClick={newEditor}>
+        New editor
+      </button>
     </div>
   );
 }
 
 function TextEditor({ field }: { field: string }) {
-  const liveblocks = useLiveblocksExtension({
-    field: "editor-one",
+  const liveblocks = useLiveblocksExtension({ field });
+
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions: [
+      StarterKit.configure({
+        // Required, Liveblocks extension handles its own history
+        undoRedo: false,
+      }),
+      liveblocks,
+    ],
   });
 
   return (
@@ -74,9 +87,15 @@ export {};
 
 ```tsx
 import { LiveList } from "@liveblocks/client";
-import { LiveblocksProvider } from "@liveblocks/react/suspense";
+import { RoomProvider } from "@liveblocks/react/suspense";
 
-<LiveblocksProvider initialStorage={{ editorIds: new LiveList() }}>
+<RoomProvider
+  id="my-room"
+  initialPresence={{}}
+  initialStorage={{ editorIds: new LiveList() }}
+>
+  {/* Your app */}
+</RoomProvider>;
 ```
 
 ## BlockNote

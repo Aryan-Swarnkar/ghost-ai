@@ -4,22 +4,24 @@ title: "Tiptap best practices"
 
 # Tiptap best practices
 
-## Always include StarterKit or Doc & Paragraph extensions
+## Always include StarterKit or Doc, Paragraph & Text extensions
 
 The Tiptap
 [StarterKit](https://tiptap.dev/docs/editor/extensions/functionality/starterkit)
 extension is **required** for Tiptap to function properly. It provides essential
 node types that every Tiptap editor needs, specifically the `Doc` and
 `Paragraph` nodes. Alternatively you can include only the
-[Doc](https://tiptap.dev/docs/editor/extensions/nodes/document) and
-[Paragraph](https://tiptap.dev/docs/editor/extensions/nodes/paragraph)
-extensions.
+[Doc](https://tiptap.dev/docs/editor/extensions/nodes/document),
+[Paragraph](https://tiptap.dev/docs/editor/extensions/nodes/paragraph), and
+[Text](https://tiptap.dev/docs/editor/extensions/nodes/text) extensions. The
+`Text` extension is required to store text nodes.
 
 ### Why StarterKit is required
 
 Tiptap documents must have a root `Doc` node and at least one `Paragraph` node
-to maintain a valid document structure. Without these core nodes, the editor
-will not work correctly and synchronization will fail.
+to maintain a valid document structure. Text content is stored in `Text` nodes,
+which StarterKit includes. Without these core nodes, the editor will not work
+correctly and synchronization will fail.
 
 ```tsx
 import { useEditor } from "@tiptap/react";
@@ -50,6 +52,7 @@ In addition to the required `Doc` and `Paragraph` nodes, StarterKit also
 includes commonly used extensions like:
 
 - Text formatting (Bold, Italic, Strike, Code)
+- Plain text nodes (`Text`)
 - Block types (Heading, Blockquote, CodeBlock, BulletList, OrderedList,
   ListItem)
 - Horizontal rule and hard break
@@ -97,7 +100,7 @@ Set `immediatelyRender: false` in your `useEditor` configuration:
 
 ```tsx
 // ✅ CORRECT: Disable server-side rendering for Next.js and other SSR frameworks
-import { useEditor } from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
 import { useLiveblocksExtension } from "@liveblocks/react-tiptap";
 import StarterKit from "@tiptap/starter-kit";
 
@@ -231,7 +234,7 @@ The `initialContent` option sets a flag internally and only sets the content the
 
 ```tsx
 // ✅ CORRECT: This only sets content once
-import { useEditor } from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
 import { useLiveblocksExtension } from "@liveblocks/react-tiptap";
 import StarterKit from "@tiptap/starter-kit";
 
@@ -277,7 +280,7 @@ with a unique identifier for each editor. This ensures that each editor
 synchronizes to its own section of the Yjs document.
 
 ```tsx
-import { useEditor } from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
 import { useLiveblocksExtension } from "@liveblocks/react-tiptap";
 import StarterKit from "@tiptap/starter-kit";
 
@@ -410,20 +413,27 @@ tab or navigating away, enable the
 option:
 
 ```tsx
-import { RoomProvider } from "@liveblocks/react/suspense";
+import {
+  LiveblocksProvider,
+  RoomProvider,
+} from "@liveblocks/react/suspense";
 
-<RoomProvider
-  id="my-room"
-  initialPresence={{}}
+<LiveblocksProvider
   // Warn users before they leave with unsaved changes
   // +++
   preventUnsavedChanges={true}
   // +++
+  // Other options
+  // ...
 >
-  {/* Your components */}
-</RoomProvider>;
+  <RoomProvider id="my-room" initialPresence={{}}>
+    {/* Your components */}
+  </RoomProvider>
+</LiveblocksProvider>;
 ```
 
-This will display a browser confirmation dialog when users try to leave the page
-with unsaved changes, helping prevent accidental data loss.
+`preventUnsavedChanges` asks the browser to show its built-in `beforeunload`
+confirmation when the page unloads with unsaved changes. Browsers control this
+dialog and may suppress it, particularly on mobile; it warns before leaving but
+cannot guarantee that changes have synchronized.
 [Learn more](/docs/api-reference/liveblocks-react#prevent-users-losing-unsaved-changes).

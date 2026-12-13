@@ -57,7 +57,7 @@ export function TiptapEditor() {
       <EditorContent editor={editor} />
       <FloatingComposer editor={editor} style={{ width: 350 }} />
       <ClientSideSuspense fallback={null}>
-        <Threads editor={editor} />
+        {editor ? <Threads editor={editor} /> : null}
       </ClientSideSuspense>
     </>
   );

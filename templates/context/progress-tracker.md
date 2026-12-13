@@ -56,7 +56,7 @@ change.
   - Kept the editor UI on mock data; no UI wiring was added.
 - Feature 07 — Wire editor home:
   - Made `/editor` a server-fetching page: owned projects and shared projects are loaded in parallel and passed into the sidebar with no client-side fetch for the initial render.
-  - Added shared-project lookup by the signed-in user's primary Clerk email and membership checks for workspace access.
+  - Added shared-project lookup by the signed-in user's verified Clerk email and membership checks for workspace access.
   - Added `hooks/use-project-actions.ts` for create, rename, and delete dialog state and mutation calls.
   - Create generates a short suffix, builds a slug-based room ID, calls `POST /api/projects`, and navigates to `/editor/[projectID]`.
   - Rename stores the target project ID and current name, calls `PATCH`, and refreshes the route on success.
@@ -104,9 +104,7 @@ change.
 ## Open Questions
 
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
-- Should generated room IDs cap the slug length? They are currently unbounded and used in URLs and Liveblocks room IDs.
 - Should the workspace project sidebar open by default so the active room highlight is immediately visible? Feature 08 keeps the existing closed-by-default floating sidebar behavior.
-- Should deleting a project also delete its Liveblocks room? Feature 10 creates rooms lazily on first auth and does not delete them with the project row; room cleanup would keep Liveblocks storage in sync but is not specified yet.
 
 ## Architecture Decisions
 
@@ -134,7 +132,7 @@ change.
 - Drizzle uses snake_case database identifiers and camelCase TypeScript keys. `updated_at` is maintained by Drizzle's `$onUpdate` on ORM updates; raw SQL updates must set it explicitly or use a database trigger.
 - The Next.js runtime automatically loads `.env.local` first, then `.env`; `drizzle.config.ts` explicitly loads the same files for drizzle-kit commands. Standalone scripts must load the environment before importing `lib/db.ts`, because the `pg` pool reads `DATABASE_URL` at module evaluation.
 - The database remains the existing Prisma Postgres instance; only the ORM changed. The `ppg` schema is Prisma Postgres platform internals and must not be dropped.
-- Project API routes are owner-scoped for mutations: `GET /api/projects` lists projects whose `owner_id` matches the authenticated Clerk user ID. Shared projects are resolved server-side by matching the signed-in user's primary Clerk email against `project_collaborators.email`. The collaborator API now exposes listing to project members and invite/remove to the owner only.
+- Project API routes are owner-scoped for mutations: `GET /api/projects` lists projects whose `owner_id` matches the authenticated Clerk user ID. Shared projects are resolved server-side by matching the signed-in user's verified Clerk email against `project_collaborators.email`. The collaborator API now exposes listing to project members and invite/remove to the owner only.
 - Clerk's `auth.protect()` returns `404` for signed-out non-document requests, so API routes call `auth()` and return `401` explicitly. The proxy handles the same `401` for signed-out `/api/*` requests before a handler runs.
 - Project mutations validate the request body and room ID first (`400`), return `404` for unknown projects, `403` for non-owner mutations, and `409` for duplicate create IDs. Both access checks happen before any write.
 - API responses use `{ project }`, `{ projects }`, or `{ error }` shapes. Project DTOs expose the room ID, name, description, status, canvas path, and ISO timestamps, but not `ownerId`.
@@ -145,7 +143,7 @@ change.
 - The create dialog generates a suffix when it opens, so the room-ID preview stays stable while the user types. Delete compares the target project ID with the active workspace ID to decide between redirecting home and refreshing.
 - Project API routes are dynamic because `auth()` reads request state; no route caching or `dynamic` config is used under Cache Components.
 - `/editor/[roomId]` exports `instant = false` because request-time Clerk auth and project access checks must resolve before any meaningful editor UI can render; Next.js still prerenders and streams the route, but instant-navigation validation is disabled for this segment.
-- Project access for the workspace is centralized in `lib/project-access.ts`: `getCurrentIdentity()` returns the Clerk user ID plus primary email, and `getProjectAccess()` accepts the owner or a collaborator matched by lowercase email.
+- Project access for the workspace is centralized in `lib/project-access.ts`: `getCurrentIdentity()` returns the Clerk user ID plus verified email, and `getProjectAccess()` accepts the owner or a collaborator matched by lowercase email.
 - The workspace reuses `EditorShell`, `EditorNavbar`, and `ProjectSidebar`. The navbar shows the active project name, a working Share button, and an AI toggle; the active room is highlighted with `aria-current`.
 - The right AI sidebar is a fixed transform-animated placeholder panel. No Liveblocks, React Flow, or AI chat behavior is wired yet.
 - The AI sidebar is non-modal and has no focus trap. Closing it from its own close button restores focus to the navbar AI toggle after the panel is hidden; closing from the navbar toggle leaves focus on that toggle.
@@ -164,8 +162,11 @@ change.
 - Project `roomId`s are Liveblocks room IDs. The auth route ensures the room exists with `getOrCreateRoom(room, { defaultAccesses: [] })`, which creates a private room only when needed; existing rooms are left unchanged.
 - The Liveblocks auth route returns `403` for both unknown and unauthorized projects, matching the boolean `userHasProjectAccess()` helper and avoiding project-ID enumeration at the token boundary.
 - Cursor colors come from a fixed ten-color palette and a stable char-code hash of the Clerk user ID. Palette order is part of the behavior; reordering it changes existing users' colors.
-- `getCurrentIdentity()` now includes the Clerk display name and avatar alongside the user ID and primary email, so the Liveblocks auth route can issue user metadata without a second Clerk profile lookup.
+- `getCurrentIdentity()` now includes the Clerk display name and avatar alongside the user ID and verified email, so the Liveblocks auth route can issue user metadata without a second Clerk profile lookup.
 - `liveblocks.config.ts` declares only `Presence` and `UserMeta`; omitted type maps fall back to Liveblocks defaults. The default empty `Storage`, `RoomEvent`, `ThreadMetadata`, and `RoomInfo` declarations were removed to clear `@typescript-eslint/no-empty-object-type`.
+- Project IDs are capped at 128 characters, Liveblocks' room ID limit. `buildRoomId()` truncates the slug to fit the generated suffix, trims trailing separators, and re-validates the result, so long project names create a shortened ID instead of an invalid room.
+- Deleting a project deletes its Liveblocks room with `deleteRoom()` before deleting the database row. Room deletion is idempotent and removes Yjs, Storage, and thread data; if it fails, the project remains and deletion can be retried, so an old room ID cannot be claimed to reach deleted content.
+- Only verified Clerk email addresses identify a user for collaboration. The primary address is used when verified; otherwise the first verified address is used, and unverified addresses are ignored for shared-project listings, access checks, and invites.
 
 ## Session Notes
 

@@ -23,7 +23,16 @@ If you find duplicate Yjs imports, you can:
    Yjs to a single version:
 
 ```json
-// package.json (npm/yarn)
+// package.json (npm)
+{
+  "overrides": {
+    "yjs": "^13.6.0"
+  }
+}
+```
+
+```json
+// package.json (yarn)
 {
   "resolutions": {
     "yjs": "^13.6.0"
@@ -64,8 +73,8 @@ const yDoc = new Y.Doc();
 const yMap = yDoc.getMap("editors");
 
 // Create shared types and add to map
-const editorOne = new Y.XMLFragment();
-const editorTwo = new Y.XMLFragment();
+const editorOne = new Y.XmlFragment();
+const editorTwo = new Y.XmlFragment();
 yMap.set("editor-1", editorOne);
 yMap.set("editor-2", editorTwo);
 ```

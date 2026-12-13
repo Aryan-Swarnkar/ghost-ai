@@ -4,7 +4,7 @@ title: "Create custom text editor toolbar"
 
 # Create custom text editor toolbar
 
-Tiptap and Lexical allow you to create custom toolbars, with sty;es that match
+Tiptap and Lexical allow you to create custom toolbars, with styles that match
 the existing toolbar and Liveblocks components. This works the same way for
 `Toolbar` and `FloatingToolbar`. `FloatingToolbar` floats below the current text
 selection.
@@ -206,13 +206,20 @@ Remember to export from `"@liveblocks/react-lexical"` for Lexical. Export and
 use `{ FloatingToolbar }` if you'd like to modify the floating version.
 
 ```tsx
-import { FloatingToolbar, Toolbar } from "@liveblocks/react-lexical";
+import { FORMAT_TEXT_COMMAND } from "lexical";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
+import {
+  FloatingToolbar,
+  Toolbar,
+  isTextFormatActive,
+} from "@liveblocks/react-lexical";
 import { Icon } from "@liveblocks/react-ui";
-import { Editor } from "@tiptap/react";
 
-function CustomToolbar({ editor }: { editor: Editor | null }) {
+function CustomToolbar() {
+  const [editor] = useLexicalComposerContext();
+
   return (
-    <FloatingToolbar editor={editor}>
+    <FloatingToolbar>
       <Toolbar.SectionHistory />
       <Toolbar.Separator />
       <Toolbar.Button
@@ -222,11 +229,10 @@ function CustomToolbar({ editor }: { editor: Editor | null }) {
         onClick={() => console.log("help")}
       />
       <Toolbar.Toggle
-        name="Highlight"
-        icon={<div>🖊️</div>}
-        active={editor?.isActive("highlight") ?? false}
-        onClick={() => editor?.chain().focus().toggleHighlight().run()}
-        disabled={!editor?.can().chain().focus().toggleHighlight().run()}
+        name="Bold"
+        icon={<strong>B</strong>}
+        active={isTextFormatActive(editor, "bold")}
+        onClick={() => editor.dispatchCommand(FORMAT_TEXT_COMMAND, "bold")}
       />
     </FloatingToolbar>
   );

@@ -2,6 +2,7 @@ import { and, desc, eq, ne, sql } from "drizzle-orm"
 
 import { projectCollaborators, projects, type Project } from "@/db/schema"
 import { db } from "@/lib/db"
+import { getLiveblocksClient } from "@/lib/liveblocks"
 import { isProjectId } from "@/lib/project-id"
 
 export { isProjectId }
@@ -172,6 +173,11 @@ export async function deleteProjectForUser(
   if (!access.ok) {
     return access
   }
+
+  // Delete the room before the database row. If this fails, the project
+  // remains and the owner can retry. Deleting the row first would leave an
+  // orphaned room whose ID could be claimed by another user.
+  await getLiveblocksClient().deleteRoom(projectId)
 
   const [project] = await db
     .delete(projects)
