@@ -23,7 +23,7 @@ const liveblocks = new Liveblocks({
 const webhookHandler = new WebhookHandler("YOUR_WEBHOOK_SECRET_KEY");
 
 export async function POST(request: Request) {
-  const body = await request.json();
+  const rawBody = await request.text();
   const headers = request.headers;
 
   // Verify if this is a real webhook request
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   try {
     event = webhookHandler.verifyRequest({
       headers: headers,
-      rawBody: JSON.stringify(body),
+      rawBody,
     });
   } catch (err) {
     console.error(err);
@@ -53,13 +53,30 @@ export async function POST(request: Request) {
       const email = (
         <div>
           <div>
-            @{emailData.comment.author.id} at {emailData.comment.createdAt}
+            @{emailData.comment.author.id} at{" "}
+            {emailData.comment.createdAt.toISOString()}
           </div>
           <div>{emailData.comment.body}</div>
         </div>
       );
 
       // Send unread mention email
+      // ...
+    } else if (emailData.type === "unreadReplies") {
+      const email = (
+        <div>
+          {emailData.comments.map((comment) => (
+            <div key={comment.id}>
+              <div>
+                @{comment.author.id} at {comment.createdAt.toISOString()}
+              </div>
+              <div>{comment.body}</div>
+            </div>
+          ))}
+        </div>
+      );
+
+      // Send unread replies email
       // ...
     }
   }

@@ -6,7 +6,7 @@ title: "Authenticating with Access Tokens"
 
 Access tokens is a simpler method for authentication (the recommended method is
 ID tokens). Start this with
-[`identifyUser`](https://liveblocks.io/docs/api-reference/liveblocks-node#access-tokens),
+[`prepareSession`](https://liveblocks.io/docs/api-reference/liveblocks-node#access-tokens),
 before returning the `body` and `status` from your API endpoint.
 
 ```ts
@@ -19,17 +19,15 @@ const liveblocks = new Liveblocks({
 
 export async function POST(request: Request) {
   // Get the current user from your database
+  // The user record includes `id`, `organizationId`, `groupIds`, and `metadata`
   const user = __getUserFromDB__(request);
 
   const session = liveblocks.prepareSession(
     // Required, the current user's ID
     user.id,
     {
-      // Optional, used to provision room access on group level
-      // groupIds: ["design", "engineering"],
-
       // Optional, the organization the user belongs to
-      // organizationId: "acme-corp",
+      organizationId: user.organizationId,
 
       // Optional, custom user metadata
       userInfo: user.metadata,
@@ -37,9 +35,12 @@ export async function POST(request: Request) {
   );
 
   // Use a naming pattern to allow access to rooms with wildcards
-  // Giving the user read access on their org, and write access on their group
-  session.allow(`${user.organization}:*`, session.READ_ACCESS);
-  session.allow(`${user.organization}:${user.group}:*`, session.FULL_ACCESS);
+  // Giving the user read access to every room in their organization,
+  // and write access to every room in each of their groups
+  session.allow("*", ["*:read"]);
+  for (const groupId of user.groupIds) {
+    session.allow(`${groupId}:*`, ["*:write"]);
+  }
 
   // Authorize the user and return the result
   const { status, body } = await session.authorize();

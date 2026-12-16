@@ -27,7 +27,7 @@
 - **Database**: metadata, ownership, relationships, and task run records.
 - **Vercel Blob**: Generated Artifacts Canvas snapshots at Canvas/{projectID}.json and specs at specs/{projectID}/{specID}.md
 -  Project records, spec records, and task run records belong in PostgreSQL.
--  Project IDs are Liveblocks room IDs: a URL-safe slug of the project name plus a short random suffix, stored as `text` in `projects.id` and `project_collaborators.project_id`. Creating a project and opening its room therefore use the same identifier. Renaming a project does not change its room ID. IDs are capped at 128 characters (the Liveblocks room ID limit); long slugs are truncated to fit. Deleting a project deletes its Liveblocks room before the database row.
+-  Project IDs are Liveblocks room IDs: a URL-safe slug of the project name plus a short random suffix, stored as `text` in `projects.id` and `project_collaborators.project_id`. Creating a project and opening its room therefore use the same identifier. Renaming a project does not change its room ID. IDs are capped at 128 characters (the Liveblocks room ID limit); long slugs are truncated to fit. Deleting a project deletes its Liveblocks room before the database row and records the ID in `deleted_projects`; project deletion, room authorization, collaborator removal, and project creation serialize on a per-project PostgreSQL advisory lock.
 -  Canvas content and markdown output are stored in and retrieved from Vercel Blob.
 -  The blob URL is stored in the database (canvasJsonPath, filePath) as the reference to the artifact.
 
@@ -38,8 +38,9 @@
 - Only authenticated users can access protected routes.
 - Only the owner or a matching collaborator can access project resources; project metadata mutations (rename and delete) are owner-only.
 - The Shared project list resolves projects by matching a verified Clerk email address (the primary address when verified, otherwise the first verified address) against `project_collaborators.email`. Unverified addresses are ignored. Workspace access checks accept the owner or a matching collaborator.
-- Collaborators are stored by normalized email. The owner can invite and remove collaborators; the owner and collaborators can read the collaborator list. Clerk's Backend API supplies profile names and avatars, with email-only fallbacks. No local user table is maintained.
-- Liveblocks room tokens are issued only after verifying project membership.
+- Collaborators are stored by normalized email along with the Clerk user ID once they authenticate. The owner can invite and remove collaborators; the owner and collaborators can read the collaborator list. Clerk's Backend API supplies profile names and avatars, with email-only fallbacks, and resolves stored collaborator emails to Clerk user IDs when no ID has been bound yet. No local user table is maintained.
+- Liveblocks uses ID tokens. The auth route locks the project, verifies membership inside the transaction, upserts the private room, grants that user's `usersAccesses` write permission, and commits before issuing the ID token via `identifyUser`. Room permissions are enforced by Liveblocks when a client connects.
+- Removing a collaborator resolves their Clerk user ID (stored ID first, otherwise Clerk lookup by email), clears their Liveblocks `usersAccesses` permission inside the locked project transaction, deletes the database row, and broadcasts a best-effort `USER_REMOVED` event after commit. Liveblocks failures leave the collaborator row intact for retry; active clients reload on the event.
 
 ## Starter system designs
 
@@ -55,4 +56,4 @@
 3. Auth and ownership are enforced at every mutation boundary.
 4. Client components are used only when browser interactivity or real time state requires them.
 5. The canvas schema must remain consistent between user created content and imported templates.
-6. A deleted project's Liveblocks room is deleted before its database row, so a project ID cannot be reused to reach deleted room content.
+6. Project deletion, room authorization, and collaborator removal serialize on a per-project advisory lock. A deleted project's Liveblocks room is deleted before its database row and its ID is recorded in `deleted_projects`, so deleted project IDs cannot be reused or raced back into Liveblocks room access.

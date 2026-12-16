@@ -22,17 +22,15 @@ await liveblocks.triggerInboxNotification({
   userId: "steven@example.com",
 
   // The custom notification kind, must start with a $
-  kind: "$fileUploaded",
+  kind: "$alert",
 
   // Custom ID for this specific notification
   subjectId: "my-file",
 
   // Custom data related to the activity that you need to render the inbox notification
   activityData: {
-    // Data can be a string, number, or boolean
-    file: "https://example.com/my-file.zip",
-    size: 256,
-    success: true,
+    title: "File uploaded",
+    message: "my-file.zip is ready.",
   },
 
   // Optional, define the room ID the notification was sent from
@@ -142,7 +140,7 @@ notification, and the result will be added to the `activityData` array.
 ```ts
 const options = {
   userId: "steven@example.com",
-  kind: "$fileUploaded",
+  kind: "$alert",
   subjectId: "my-file",
 };
 
@@ -150,7 +148,8 @@ await liveblocks.triggerInboxNotification({
   ...options,
 
   activityData: {
-    status: "processing",
+    title: "File upload started",
+    message: "Processing my-file.zip...",
   },
 });
 
@@ -158,7 +157,8 @@ await liveblocks.triggerInboxNotification({
   ...options,
 
   activityData: {
-    status: "complete",
+    title: "File upload complete",
+    message: "my-file.zip is ready.",
   },
 });
 
@@ -168,10 +168,20 @@ const { data: inboxNotifications } = await liveblocks.getInboxNotifications({
 
 // {
 //   id: "in_3dH7sF3...",
-//   kind: "$fileUploaded",
+//   kind: "$alert",
 //   activities: [
-//     { status: "processing" },
-//     { status: "complete" },
+//     {
+//       data: {
+//         title: "File upload started",
+//         message: "Processing my-file.zip...",
+//       },
+//     },
+//     {
+//       data: {
+//         title: "File upload complete",
+//         message: "my-file.zip is ready.",
+//       },
+//     },
 //   ],
 //   ...
 // }
@@ -194,7 +204,7 @@ inside a single notification.
       return (
         <InboxNotification.Custom
           {...props}
-          title={title}
+          title="File uploads"
           aside={<InboxNotification.Icon>❗</InboxNotification.Icon>}
         >
           {activities.map((activity) => (

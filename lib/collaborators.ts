@@ -1,8 +1,17 @@
 import { and, asc, eq, sql } from "drizzle-orm"
 
 import { projectCollaborators, type ProjectCollaborator } from "@/db/schema"
-import { getClerkProfilesByEmail, type ClerkUserProfile } from "@/lib/clerk-users"
+import {
+  findClerkUserIdByEmail,
+  getClerkProfilesByEmail,
+  type ClerkUserProfile,
+} from "@/lib/clerk-users"
 import { db } from "@/lib/db"
+import {
+  broadcastUserRemoved,
+  clearRoomUserAccess,
+} from "@/lib/liveblocks"
+import { lockProject } from "@/lib/project-lock"
 import { findProjectOwnership } from "@/lib/projects"
 
 export const MAX_COLLABORATOR_EMAIL_LENGTH = 254
@@ -135,29 +144,75 @@ export async function removeCollaboratorForProject(
   ownerId: string,
   collaboratorId: string
 ): Promise<CollaboratorMutationResult> {
-  const access = await findProjectOwnership(projectId, ownerId)
+  const removal = await db.transaction(async (tx) => {
+    await lockProject(tx, projectId)
 
-  if (!access.ok) {
-    return access
+    const access = await findProjectOwnership(projectId, ownerId, tx)
+
+    if (!access.ok) {
+      return access
+    }
+
+    const [collaborator] = await tx
+      .select()
+      .from(projectCollaborators)
+      .where(
+        and(
+          eq(projectCollaborators.id, collaboratorId),
+          eq(projectCollaborators.projectId, projectId)
+        )
+      )
+      .limit(1)
+
+    if (!collaborator) {
+      return { ok: false as const, reason: "not_found" as const }
+    }
+
+    const clerkUserId =
+      collaborator.clerkUserId ??
+      (await findClerkUserIdByEmail(collaborator.email))
+    let removedUserId: string | null = null
+
+    if (clerkUserId) {
+      const roomUpdated = await clearRoomUserAccess(projectId, clerkUserId)
+
+      if (roomUpdated) {
+        removedUserId = clerkUserId
+      }
+    }
+
+    const [deleted] = await tx
+      .delete(projectCollaborators)
+      .where(
+        and(
+          eq(projectCollaborators.id, collaboratorId),
+          eq(projectCollaborators.projectId, projectId)
+        )
+      )
+      .returning()
+
+    if (!deleted) {
+      return { ok: false as const, reason: "not_found" as const }
+    }
+
+    return {
+      ok: true as const,
+      collaborator: toCollaboratorDto(deleted),
+      removedUserId,
+    }
+  })
+
+  if (!removal.ok) {
+    return removal
   }
 
-  const [collaborator] = await db
-    .delete(projectCollaborators)
-    .where(
-      and(
-        eq(projectCollaborators.id, collaboratorId),
-        eq(projectCollaborators.projectId, projectId)
-      )
-    )
-    .returning()
-
-  if (!collaborator) {
-    return { ok: false, reason: "not_found" }
+  if (removal.removedUserId) {
+    await broadcastUserRemoved(projectId, removal.removedUserId)
   }
 
   return {
     ok: true,
-    collaborator: toCollaboratorDto(collaborator),
+    collaborator: removal.collaborator,
   }
 }
 

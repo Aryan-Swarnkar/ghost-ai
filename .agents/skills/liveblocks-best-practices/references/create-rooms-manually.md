@@ -11,18 +11,16 @@ for this and do standard
 [error handling](https://liveblocks.io/docs/api-reference/liveblocks-node#error-handling).
 
 ```tsx
-import { Liveblocks } from "@liveblocks/node";
+import { Liveblocks, LiveblocksError } from "@liveblocks/node";
 
 const liveblocks = new Liveblocks({
   // Your secret key, load it from a server-side environment variable
   secret: "sk_prod_xxxxxxxxxxxxxxxxxxxxxxxx",
 });
 
-export function fetchRoom(roomId: string) {
-  let room;
-
+export async function fetchRoom(roomId: string) {
   try {
-    room = await liveblocks.getOrCreateRoom(roomId, {
+    return await liveblocks.getOrCreateRoom(roomId, {
       // The default room permissions. `[]` for private, `["room:write"]` for public.
       defaultAccesses: [],
 
@@ -58,12 +56,14 @@ export function fetchRoom(roomId: string) {
       }
     } else {
       // Handle general errors
-      console.error(`Unexpected error: ${error.message}`);
+      console.error(
+        `Unexpected error: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
     }
     return null;
   }
-
-  return room;
 }
 ```
 

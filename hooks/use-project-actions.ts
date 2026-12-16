@@ -170,6 +170,7 @@ export function useProjectActions(
         }
 
         reset()
+        router.refresh()
         router.push(`/editor/${projectId}`)
         return
       }

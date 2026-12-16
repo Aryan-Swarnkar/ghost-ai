@@ -18,6 +18,11 @@ declare global {
         color: string
       }
     }
+
+    RoomEvent: {
+      type: "USER_REMOVED"
+      userId: string
+    }
   }
 }
 

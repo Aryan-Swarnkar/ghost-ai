@@ -1,8 +1,14 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm"
 
-import { projectCollaborators, projects, type Project } from "@/db/schema"
-import { db } from "@/lib/db"
+import {
+  deletedProjects,
+  projectCollaborators,
+  projects,
+  type Project,
+} from "@/db/schema"
+import { db, type DatabaseClient } from "@/lib/db"
 import { getLiveblocksClient } from "@/lib/liveblocks"
+import { lockProject } from "@/lib/project-lock"
 import { isProjectId } from "@/lib/project-id"
 
 export { isProjectId }
@@ -131,13 +137,29 @@ export async function createProjectForUser(
   name: string,
   id: string | null = null
 ): Promise<ProjectDto | null> {
-  const [project] = await db
-    .insert(projects)
-    .values({ ...(id === null ? {} : { id }), ownerId, name })
-    .onConflictDoNothing({ target: projects.id })
-    .returning()
+  const projectId = id ?? crypto.randomUUID()
 
-  return project ? toProjectDto(project) : null
+  return db.transaction(async (tx) => {
+    await lockProject(tx, projectId)
+
+    const [deleted] = await tx
+      .select({ projectId: deletedProjects.projectId })
+      .from(deletedProjects)
+      .where(eq(deletedProjects.projectId, projectId))
+      .limit(1)
+
+    if (deleted) {
+      return null
+    }
+
+    const [project] = await tx
+      .insert(projects)
+      .values({ id: projectId, ownerId, name })
+      .onConflictDoNothing({ target: projects.id })
+      .returning()
+
+    return project ? toProjectDto(project) : null
+  })
 }
 
 export async function renameProjectForUser(
@@ -154,7 +176,7 @@ export async function renameProjectForUser(
   const [project] = await db
     .update(projects)
     .set({ name })
-    .where(eq(projects.id, projectId))
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)))
     .returning()
 
   if (!project) {
@@ -168,34 +190,44 @@ export async function deleteProjectForUser(
   projectId: string,
   ownerId: string
 ): Promise<ProjectMutationResult> {
-  const access = await findProjectOwnership(projectId, ownerId)
+  return db.transaction(async (tx) => {
+    await lockProject(tx, projectId)
 
-  if (!access.ok) {
-    return access
-  }
+    const access = await findProjectOwnership(projectId, ownerId, tx)
 
-  // Delete the room before the database row. If this fails, the project
-  // remains and the owner can retry. Deleting the row first would leave an
-  // orphaned room whose ID could be claimed by another user.
-  await getLiveblocksClient().deleteRoom(projectId)
+    if (!access.ok) {
+      return access
+    }
 
-  const [project] = await db
-    .delete(projects)
-    .where(eq(projects.id, projectId))
-    .returning()
+    // Delete the room before the database row. If this fails, the project
+    // remains and the owner can retry. Deleting the row first would leave an
+    // orphaned room whose ID could be claimed by another user.
+    await getLiveblocksClient().deleteRoom(projectId)
 
-  if (!project) {
-    return { ok: false, reason: "not_found" }
-  }
+    const [project] = await tx
+      .delete(projects)
+      .where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)))
+      .returning()
 
-  return { ok: true, project: toProjectDto(project) }
+    if (!project) {
+      return { ok: false, reason: "not_found" }
+    }
+
+    await tx
+      .insert(deletedProjects)
+      .values({ projectId })
+      .onConflictDoNothing({ target: deletedProjects.projectId })
+
+    return { ok: true, project: toProjectDto(project) }
+  })
 }
 
 export async function findProjectOwnership(
   projectId: string,
-  ownerId: string
+  ownerId: string,
+  client: DatabaseClient = db
 ): Promise<ProjectOwnershipResult> {
-  const [project] = await db
+  const [project] = await client
     .select({ ownerId: projects.ownerId })
     .from(projects)
     .where(eq(projects.id, projectId))

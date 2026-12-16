@@ -44,6 +44,7 @@ export const projectCollaborators = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
+    clerkUserId: text('clerk_user_id'),
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 })
       .notNull()
       .defaultNow(),
@@ -60,6 +61,13 @@ export const projectCollaborators = pgTable(
     ),
   ],
 );
+
+export const deletedProjects = pgTable('deleted_projects', {
+  projectId: text('project_id').primaryKey(),
+  deletedAt: timestamp('deleted_at', { withTimezone: true, precision: 3 })
+    .notNull()
+    .defaultNow(),
+});
 
 export const projectsRelations = relations(projects, ({ many }) => ({
   collaborators: many(projectCollaborators),
@@ -79,3 +87,4 @@ export type Project = typeof projects.$inferSelect;
 export type NewProject = typeof projects.$inferInsert;
 export type ProjectCollaborator = typeof projectCollaborators.$inferSelect;
 export type NewProjectCollaborator = typeof projectCollaborators.$inferInsert;
+export type DeletedProject = typeof deletedProjects.$inferSelect;

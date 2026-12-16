@@ -1,8 +1,14 @@
+import type { RoomPermissions } from "@liveblocks/node"
+import { eq } from "drizzle-orm"
+
+import { projectCollaborators } from "@/db/schema"
 import { jsonError, readJsonBody } from "@/lib/api"
 import { getCursorColor } from "@/lib/cursor-colors"
-import { getLiveblocksClient } from "@/lib/liveblocks"
+import { db } from "@/lib/db"
+import { broadcastUserRemoved, getLiveblocksClient } from "@/lib/liveblocks"
+import { lockProject } from "@/lib/project-lock"
 import { isProjectId } from "@/lib/project-id"
-import { getCurrentIdentity, userHasProjectAccess } from "@/lib/project-access"
+import { findProjectMembership, getCurrentIdentity } from "@/lib/project-access"
 
 export async function POST(request: Request) {
   const identity = await getCurrentIdentity()
@@ -23,26 +29,70 @@ export async function POST(request: Request) {
     return jsonError(400, "A valid room ID is required")
   }
 
-  if (!(await userHasProjectAccess(room, identity))) {
-    return jsonError(403, "Forbidden")
-  }
-
   try {
-    const liveblocks = getLiveblocksClient()
+    const authorization = await db.transaction(async (tx) => {
+      await lockProject(tx, room)
 
-    await liveblocks.getOrCreateRoom(room, { defaultAccesses: [] })
+      const membership = await findProjectMembership(room, identity, tx)
 
-    const session = liveblocks.prepareSession(identity.userId, {
-      userInfo: {
-        name: identity.name,
-        avatar: identity.avatar,
-        color: getCursorColor(identity.userId),
-      },
+      if (!membership.ok) {
+        return { allowed: false as const, revokedUserId: null }
+      }
+
+      const collaborator = membership.collaborator
+      let revokedUserId: string | null = null
+
+      if (collaborator && collaborator.clerkUserId !== identity.userId) {
+        if (collaborator.clerkUserId) {
+          revokedUserId = collaborator.clerkUserId
+        }
+
+        await tx
+          .update(projectCollaborators)
+          .set({ clerkUserId: identity.userId })
+          .where(eq(projectCollaborators.id, collaborator.id))
+      }
+
+      const usersAccesses: Record<string, RoomPermissions | null> = {
+        [identity.userId]: ["*:write"],
+      }
+
+      if (revokedUserId) {
+        usersAccesses[revokedUserId] = null
+      }
+
+      await getLiveblocksClient().upsertRoom(room, {
+        update: {
+          defaultAccesses: [],
+          usersAccesses,
+        },
+        create: {
+          defaultAccesses: [],
+        },
+      })
+
+      return { allowed: true as const, revokedUserId }
     })
 
-    session.allow(room, ["*:write"])
+    if (!authorization.allowed) {
+      return jsonError(403, "Forbidden")
+    }
 
-    const { status, body: tokenBody } = await session.authorize()
+    if (authorization.revokedUserId) {
+      await broadcastUserRemoved(room, authorization.revokedUserId)
+    }
+
+    const { status, body: tokenBody } = await getLiveblocksClient().identifyUser(
+      identity.userId,
+      {
+        userInfo: {
+          name: identity.name,
+          avatar: identity.avatar,
+          color: getCursorColor(identity.userId),
+        },
+      }
+    )
+
     return new Response(tokenBody, { status })
   } catch (error) {
     console.error("Failed to authorize Liveblocks session", error)

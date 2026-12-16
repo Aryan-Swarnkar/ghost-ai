@@ -31,7 +31,7 @@ export function EditorNavbar({
   onToggleAiSidebar,
 }: EditorNavbarProps) {
   return (
-    <header className="fixed inset-x-0 top-0 z-50 grid h-14 grid-cols-[1fr_auto_1fr] items-center border-b border-line bg-surface px-3">
+    <header className="fixed inset-x-0 top-0 z-50 grid h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center border-b border-line bg-surface px-3">
       <div className="flex items-center">
         <Button
           type="button"
@@ -55,7 +55,7 @@ export function EditorNavbar({
       <div className="flex min-w-0 items-center justify-center px-2">
         {projectName ? (
           <h1
-            className="max-w-[40vw] truncate text-sm font-medium text-copy sm:max-w-md"
+            className="w-full truncate text-center text-sm font-medium text-copy"
             title={projectName}
           >
             {projectName}
