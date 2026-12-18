@@ -10,11 +10,13 @@ import { listProjectsForUser, listSharedProjectsForUser } from "@/lib/projects"
 export const instant = false
 
 interface EditorRoomPageProps {
-  params: Promise<{ projectId: string }>
+  params: Promise<{ roomId: string }>
 }
 
 export default async function EditorRoomPage({ params }: EditorRoomPageProps) {
-  const { projectId } = await params
+  const { roomId } = await params
+  // The route segment is named roomId, but its value is the public project ID.
+  const projectId = roomId
   const identity = await getCurrentIdentity()
 
   if (!identity) {

@@ -64,35 +64,25 @@ avoid them unless you have a specific use case such as:
 - You need to lazy-load documents individually
 
 For most use cases, including **multiple text editors on the same page**,
-subdocuments are not necessary. Instead, use a
-[`Y.Map`](https://docs.yjs.dev/api/shared-types/y.map) to organize your data:
+subdocuments are not necessary. Instead, give each editor a named top-level
+shared type:
 
 ```tsx
-// Create Yjs document with an `editors` map
 const yDoc = new Y.Doc();
-const yMap = yDoc.getMap("editors");
 
-// Only create and add a shared type when the key does not exist yet.
-function getOrCreateEditor(field: string): Y.XmlFragment {
-  const existing = yMap.get(field);
-
-  if (existing instanceof Y.XmlFragment) {
-    return existing;
-  }
-
-  const fragment = new Y.XmlFragment();
-  yMap.set(field, fragment);
-  return fragment;
-}
-
-const editorOne = getOrCreateEditor("editor-1");
-const editorTwo = getOrCreateEditor("editor-2");
+// Named top-level shared types are created on demand and are deterministic:
+// every client that requests the same name gets the same fragment.
+const editorOne = yDoc.getXmlFragment("editor-1");
+const editorTwo = yDoc.getXmlFragment("editor-2");
 ```
 
-Never unconditionally replace a mapped fragment with `new Y.XmlFragment()`.
-During concurrent initialization that can overwrite a shared fragment another
-client has already populated. When using Tiptap, prefer `useLiveblocksExtension`
-with the `field` option so the integration manages these shared types for you.
+Calling `getXmlFragment(name)` is race-free: it returns the existing fragment
+if one was already created, so concurrent initialization cannot overwrite
+content another client has already populated. Avoid creating a
+`new Y.XmlFragment()` and inserting it into a map under a key; two clients can
+both observe a missing key and replace each other's fragment. When using Tiptap,
+prefer `useLiveblocksExtension` with the `field` option so the integration
+manages these shared types for you.
 
 This approach is simpler and performs better for most applications. True use
 cases for subdocuments include having many different large documents that can be

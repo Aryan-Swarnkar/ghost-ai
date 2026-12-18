@@ -80,8 +80,16 @@ function App() {
         console.log(userIds);
 
         return [
-          { name: "Marc", avatar: "https://example.com/marc.png" },
-          { name: "Nimesh", avatar: "https://example.com/nimesh.png" },
+          {
+            name: "Marc",
+            avatar: "https://example.com/marc.png",
+            color: "#00ff00",
+          },
+          {
+            name: "Nimesh",
+            avatar: "https://example.com/nimesh.png",
+            color: "#ff0000",
+          },
         ];
       }}
 
@@ -94,9 +102,9 @@ function App() {
 }
 ```
 
-Users must be return in the same order they are passed. The array must be the
-same length as the `userIds` array. You can also return custom information, for
-example, a user’s `color`:
+Users must be returned in the same order they are passed. The array must be the
+same length as the `userIds` array, and each object must satisfy your
+`UserMeta.info` type:
 
 ```tsx
 import { LiveblocksProvider } from "@liveblocks/react/suspense";

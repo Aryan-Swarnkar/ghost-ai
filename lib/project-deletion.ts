@@ -25,7 +25,11 @@ type DeletionJob = Pick<
   | "firstCleanupAt"
   | "cleanupAttempts"
   | "cleanupCompletedAt"
->
+> & {
+  // The cleanupAttempts value written by this claim. Writes from a worker whose
+  // lease expired are rejected once a newer claim has incremented the version.
+  claimVersion: number
+}
 
 export async function attemptProjectDeletion(
   projectId: string
@@ -99,7 +103,10 @@ async function claimDeletionJobs(
         )
       )
 
-    return jobs
+    return jobs.map((job) => ({
+      ...job,
+      claimVersion: job.cleanupAttempts + 1,
+    }))
   })
 }
 
@@ -123,6 +130,7 @@ async function executeDeletionJob(job: DeletionJob): Promise<void> {
         .where(
           and(
             eq(deletedProjects.projectId, job.projectId),
+            eq(deletedProjects.cleanupAttempts, job.claimVersion),
             isNull(deletedProjects.cleanupCompletedAt)
           )
         )
@@ -139,6 +147,7 @@ async function executeDeletionJob(job: DeletionJob): Promise<void> {
       .where(
         and(
           eq(deletedProjects.projectId, job.projectId),
+          eq(deletedProjects.cleanupAttempts, job.claimVersion),
           isNull(deletedProjects.cleanupCompletedAt)
         )
       )
@@ -157,6 +166,7 @@ async function executeDeletionJob(job: DeletionJob): Promise<void> {
       .where(
         and(
           eq(deletedProjects.projectId, job.projectId),
+          eq(deletedProjects.cleanupAttempts, job.claimVersion),
           isNull(deletedProjects.cleanupCompletedAt)
         )
       )
