@@ -3,7 +3,11 @@
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 
-import { buildRoomId, createRoomSuffix, isProjectId } from "@/lib/project-id"
+import {
+  buildProjectId,
+  createProjectIdSuffix,
+  isNewProjectId,
+} from "@/lib/project-id"
 
 export type ProjectDialogKind = "create" | "rename" | "delete"
 
@@ -21,7 +25,7 @@ export interface ProjectActionsState {
   activeDialog: ProjectDialogKind | null
   activeProject: ProjectTarget | null
   name: string
-  roomId: string
+  projectId: string
   isLoading: boolean
   error: string | null
   canSubmit: boolean
@@ -76,28 +80,30 @@ export function useProjectActions(
   const router = useRouter()
   const [activeDialog, setActiveDialog] = useState<ActiveDialog | null>(null)
   const [name, setName] = useState("")
-  const [roomSuffix, setRoomSuffix] = useState("")
+  const [projectIdSuffix, setProjectIdSuffix] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const roomId = roomSuffix ? buildRoomId(name, roomSuffix) : ""
+  const projectId = projectIdSuffix
+    ? buildProjectId(name, projectIdSuffix)
+    : ""
   const canSubmit =
     activeDialog !== null &&
     (activeDialog.kind === "delete" ||
-      (activeDialog.kind === "create" && isProjectId(roomId)) ||
+      (activeDialog.kind === "create" && isNewProjectId(projectId)) ||
       (activeDialog.kind === "rename" && name.trim().length > 0))
 
   function reset() {
     setActiveDialog(null)
     setName("")
-    setRoomSuffix("")
+    setProjectIdSuffix("")
     setIsLoading(false)
     setError(null)
   }
 
   function openCreate() {
     setName("")
-    setRoomSuffix(createRoomSuffix())
+    setProjectIdSuffix(createProjectIdSuffix())
     setIsLoading(false)
     setError(null)
     setActiveDialog({ kind: "create", project: null })
@@ -105,7 +111,7 @@ export function useProjectActions(
 
   function openRename(project: ProjectTarget) {
     setName(project.name)
-    setRoomSuffix("")
+    setProjectIdSuffix("")
     setIsLoading(false)
     setError(null)
     setActiveDialog({ kind: "rename", project })
@@ -113,7 +119,7 @@ export function useProjectActions(
 
   function openDelete(project: ProjectTarget) {
     setName("")
-    setRoomSuffix("")
+    setProjectIdSuffix("")
     setIsLoading(false)
     setError(null)
     setActiveDialog({ kind: "delete", project })
@@ -155,7 +161,7 @@ export function useProjectActions(
         const response = await fetch("/api/projects", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: roomId, name: trimmedName }),
+          body: JSON.stringify({ id: projectId, name: trimmedName }),
         })
 
         if (!response.ok) {
@@ -163,15 +169,15 @@ export function useProjectActions(
         }
 
         const data: unknown = await response.json()
-        const projectId = createdProjectId(data)
+        const createdId = createdProjectId(data)
 
-        if (!projectId) {
+        if (!createdId) {
           throw new Error("The server returned an invalid project.")
         }
 
         reset()
         router.refresh()
-        router.push(`/editor/${projectId}`)
+        router.push(`/editor/${createdId}`)
         return
       }
 
@@ -225,7 +231,7 @@ export function useProjectActions(
     activeDialog: activeDialog?.kind ?? null,
     activeProject: activeDialog?.project ?? null,
     name,
-    roomId,
+    projectId,
     isLoading,
     error,
     canSubmit,

@@ -1,9 +1,9 @@
 import { auth } from "@clerk/nextjs/server"
 
 import { jsonError, readJsonBody } from "@/lib/api"
+import { isProjectLookupId } from "@/lib/project-id"
 import {
   deleteProjectForUser,
-  isProjectId,
   parseRenameProjectInput,
   renameProjectForUser,
 } from "@/lib/projects"
@@ -24,7 +24,7 @@ export async function PATCH(
 
   const { projectID } = await params
 
-  if (!isProjectId(projectID)) {
+  if (!isProjectLookupId(projectID)) {
     return jsonError(400, "Invalid project ID")
   }
 
@@ -66,7 +66,7 @@ export async function DELETE(
 
   const { projectID } = await params
 
-  if (!isProjectId(projectID)) {
+  if (!isProjectLookupId(projectID)) {
     return jsonError(400, "Invalid project ID")
   }
 

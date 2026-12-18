@@ -5,7 +5,7 @@ import {
   isCollaboratorId,
   removeCollaboratorForProject,
 } from "@/lib/collaborators"
-import { isProjectId } from "@/lib/projects"
+import { isProjectLookupId } from "@/lib/project-id"
 
 interface CollaboratorRouteContext {
   params: Promise<{ projectID: string; collaboratorId: string }>
@@ -23,7 +23,7 @@ export async function DELETE(
 
   const { projectID, collaboratorId } = await params
 
-  if (!isProjectId(projectID)) {
+  if (!isProjectLookupId(projectID)) {
     return jsonError(400, "Invalid project ID")
   }
 

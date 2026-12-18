@@ -20,8 +20,7 @@ declare global {
     }
 
     RoomEvent: {
-      type: "USER_REMOVED"
-      userId: string
+      type: "ACCESS_CHANGED"
     }
   }
 }

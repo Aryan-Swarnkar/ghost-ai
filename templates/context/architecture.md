@@ -14,7 +14,7 @@
 
 ## System Boundaries
 
-- `app/api` —  Authenticated request handlers, input validation, ownership checks, task triggering, and persistence.
+- `app/api` —  Authenticated request handlers, input validation, ownership checks, task triggering, and persistence. `app/api/internal` holds secret-protected operational routes that are not part of the user-facing API.
 - `trigger` —  Long running background jobs, AI design generation and spec generation.
 - `lib` — Shared infrastructure, Drizzle client access control helpers and utilities.
 - `components` — UI composition: canvas surfaces, sidebar, dialogues, and interactive elements.
@@ -27,7 +27,8 @@
 - **Database**: metadata, ownership, relationships, and task run records.
 - **Vercel Blob**: Generated Artifacts Canvas snapshots at Canvas/{projectID}.json and specs at specs/{projectID}/{specID}.md
 -  Project records, spec records, and task run records belong in PostgreSQL.
--  Project IDs are Liveblocks room IDs: a URL-safe slug of the project name plus a short random suffix, stored as `text` in `projects.id` and `project_collaborators.project_id`. Creating a project and opening its room therefore use the same identifier. Renaming a project does not change its room ID. IDs are capped at 128 characters (the Liveblocks room ID limit); long slugs are truncated to fit. Deleting a project deletes its Liveblocks room before the database row and records the ID in `deleted_projects`; project deletion, room authorization, collaborator removal, and project creation serialize on a per-project PostgreSQL advisory lock.
+-  PostgreSQL is authoritative for project identity, membership, and lifecycle. `projects.id` is the immutable public project identifier used in URLs, APIs, and foreign keys; `projects.room_id` is the immutable Liveblocks room identifier. New projects use a URL-safe slug plus a short random suffix for `id` (at most 128 characters, the Liveblocks room ID limit) and default `room_id` to a UUID. Legacy IDs longer than 128 characters keep their existing `id` so old URLs still resolve, but were assigned a UUID `room_id` during migration. Renaming changes neither identifier, and database triggers reject updates to either one.
+-  Deleting a project is database-first: the project row is removed and a `deleted_projects` tombstone plus cleanup job is committed in the same transaction. The Liveblocks room is deleted after commit by the cleanup job, which is retried by the protected internal cleanup route. The tombstone permanently retires both the project ID and the room ID.
 -  Canvas content and markdown output are stored in and retrieved from Vercel Blob.
 -  The blob URL is stored in the database (canvasJsonPath, filePath) as the reference to the artifact.
 
@@ -38,9 +39,10 @@
 - Only authenticated users can access protected routes.
 - Only the owner or a matching collaborator can access project resources; project metadata mutations (rename and delete) are owner-only.
 - The Shared project list resolves projects by matching a verified Clerk email address (the primary address when verified, otherwise the first verified address) against `project_collaborators.email`. Unverified addresses are ignored. Workspace access checks accept the owner or a matching collaborator.
-- Collaborators are stored by normalized email along with the Clerk user ID once they authenticate. The owner can invite and remove collaborators; the owner and collaborators can read the collaborator list. Clerk's Backend API supplies profile names and avatars, with email-only fallbacks, and resolves stored collaborator emails to Clerk user IDs when no ID has been bound yet. No local user table is maintained.
-- Liveblocks uses ID tokens. The auth route locks the project, verifies membership inside the transaction, upserts the private room, grants that user's `usersAccesses` write permission, and commits before issuing the ID token via `identifyUser`. Room permissions are enforced by Liveblocks when a client connects.
-- Removing a collaborator resolves their Clerk user ID (stored ID first, otherwise Clerk lookup by email), clears their Liveblocks `usersAccesses` permission inside the locked project transaction, deletes the database row, and broadcasts a best-effort `USER_REMOVED` event after commit. Liveblocks failures leave the collaborator row intact for retry; active clients reload on the event.
+- Collaborators are stored by normalized email only. The owner can invite and remove collaborators; the owner and collaborators can read the collaborator list. Clerk's Backend API supplies profile names and avatars for display, with email-only fallbacks when no Clerk user is found. No local user table or stored Clerk user ID is maintained.
+- Liveblocks uses short-lived, room-scoped access tokens. The auth route verifies membership in PostgreSQL and calls `prepareSession()` with Clerk profile metadata, then `session.allow(roomId, ["*:write"])` for the project's `room_id`. Access is embedded in the token; no ID tokens, `usersAccesses` ACLs, or Clerk ID bindings are persisted in Liveblocks. Tokens expire after one hour.
+- Removing a collaborator deletes the database row and broadcasts a best-effort `ACCESS_CHANGED` room event after commit. Access is enforced by the PostgreSQL membership check on the next token request; the broadcast is an immediate-revalidation hint, not a security boundary. Tokens issued before removal remain valid until they expire, and Liveblocks does not force-disconnect active connections.
+- `/api/internal/project-cleanup` bypasses Clerk middleware and authenticates each request with a constant-time bearer check against `PROJECT_CLEANUP_SECRET` or `CRON_SECRET`. `GET` and `POST` claim and process due cleanup jobs. `vercel.json` declares a static Vercel Schedule path target that calls the route every 15 minutes (the most frequent interval Hobby allows); Vercel sends `CRON_SECRET` automatically as the bearer token.
 
 ## Starter system designs
 
@@ -56,4 +58,4 @@
 3. Auth and ownership are enforced at every mutation boundary.
 4. Client components are used only when browser interactivity or real time state requires them.
 5. The canvas schema must remain consistent between user created content and imported templates.
-6. Project deletion, room authorization, and collaborator removal serialize on a per-project advisory lock. A deleted project's Liveblocks room is deleted before its database row and its ID is recorded in `deleted_projects`, so deleted project IDs cannot be reused or raced back into Liveblocks room access.
+6. Project identity and membership are authoritative in PostgreSQL; Liveblocks holds no persistent ACLs. Project deletion commits a tombstone and cleanup job before the Liveblocks room is deleted, and database triggers reject direct row deletes, identifier changes, and reuse of retired project or room IDs.

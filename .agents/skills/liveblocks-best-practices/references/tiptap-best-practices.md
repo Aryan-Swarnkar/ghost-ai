@@ -247,6 +247,7 @@ function Editor() {
   });
 
   const editor = useEditor({
+    immediatelyRender: false,
     extensions: [
       StarterKit.configure({
         // Required, Liveblocks extension handles its own history
@@ -260,17 +261,9 @@ function Editor() {
 }
 ```
 
-<Banner title="Not compatible with the field option" type="warning">
-
-The
-[`initialContent`](/docs/api-reference/liveblocks-react-tiptap#Setting-initial-content)
-option does not currently work when using the
-[`field`](/docs/api-reference/liveblocks-react-tiptap#Multiple-editors) option
-for multiple editors. If you need to set initial content for multiple editors,
-you'll need to implement your own logic to check if the document is empty before
-setting content.
-
-</Banner>
+`initialContent` also works with the `field` option. It applies only when that
+field has never been edited, so initialize each field through the extension
+rather than adding content manually whenever a document looks empty.
 
 ## Support multiple editors with the field option
 
@@ -293,6 +286,7 @@ function EditorOne() {
   });
 
   const editor = useEditor({
+    immediatelyRender: false,
     extensions: [
       StarterKit.configure({
         // Required, Liveblocks extension handles its own history
@@ -314,6 +308,7 @@ function EditorTwo() {
   });
 
   const editor = useEditor({
+    immediatelyRender: false,
     extensions: [
       StarterKit.configure({
         // Required, Liveblocks extension handles its own history

@@ -7,8 +7,8 @@ import {
   parseInviteCollaboratorInput,
 } from "@/lib/collaborators"
 import { getCurrentUserEmail } from "@/lib/current-user"
+import { isProjectLookupId } from "@/lib/project-id"
 import { getCurrentIdentity, getProjectAccess } from "@/lib/project-access"
-import { isProjectId } from "@/lib/projects"
 
 interface CollaboratorRouteContext {
   params: Promise<{ projectID: string }>
@@ -26,7 +26,7 @@ export async function GET(
 
   const { projectID } = await params
 
-  if (!isProjectId(projectID)) {
+  if (!isProjectLookupId(projectID)) {
     return jsonError(400, "Invalid project ID")
   }
 
@@ -57,7 +57,7 @@ export async function POST(
 
   const { projectID } = await params
 
-  if (!isProjectId(projectID)) {
+  if (!isProjectLookupId(projectID)) {
     return jsonError(400, "Invalid project ID")
   }
 

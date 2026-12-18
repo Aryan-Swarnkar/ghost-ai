@@ -2,15 +2,11 @@ import { and, asc, eq, sql } from "drizzle-orm"
 
 import { projectCollaborators, type ProjectCollaborator } from "@/db/schema"
 import {
-  findClerkUserIdByEmail,
   getClerkProfilesByEmail,
   type ClerkUserProfile,
 } from "@/lib/clerk-users"
 import { db } from "@/lib/db"
-import {
-  broadcastUserRemoved,
-  clearRoomUserAccess,
-} from "@/lib/liveblocks"
+import { broadcastAccessChanged } from "@/lib/liveblocks"
 import { lockProject } from "@/lib/project-lock"
 import { findProjectOwnership } from "@/lib/projects"
 
@@ -153,34 +149,6 @@ export async function removeCollaboratorForProject(
       return access
     }
 
-    const [collaborator] = await tx
-      .select()
-      .from(projectCollaborators)
-      .where(
-        and(
-          eq(projectCollaborators.id, collaboratorId),
-          eq(projectCollaborators.projectId, projectId)
-        )
-      )
-      .limit(1)
-
-    if (!collaborator) {
-      return { ok: false as const, reason: "not_found" as const }
-    }
-
-    const clerkUserId =
-      collaborator.clerkUserId ??
-      (await findClerkUserIdByEmail(collaborator.email))
-    let removedUserId: string | null = null
-
-    if (clerkUserId) {
-      const roomUpdated = await clearRoomUserAccess(projectId, clerkUserId)
-
-      if (roomUpdated) {
-        removedUserId = clerkUserId
-      }
-    }
-
     const [deleted] = await tx
       .delete(projectCollaborators)
       .where(
@@ -198,7 +166,7 @@ export async function removeCollaboratorForProject(
     return {
       ok: true as const,
       collaborator: toCollaboratorDto(deleted),
-      removedUserId,
+      roomId: access.project.roomId,
     }
   })
 
@@ -206,9 +174,7 @@ export async function removeCollaboratorForProject(
     return removal
   }
 
-  if (removal.removedUserId) {
-    await broadcastUserRemoved(projectId, removal.removedUserId)
-  }
+  await broadcastAccessChanged(removal.roomId)
 
   return {
     ok: true,

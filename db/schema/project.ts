@@ -1,6 +1,8 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
+  check,
   index,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -17,6 +19,9 @@ export const projects = pgTable(
     id: text('id')
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
+    roomId: text('room_id')
+      .notNull()
+      .default(sql`gen_random_uuid()::text`),
     ownerId: text('owner_id').notNull(),
     name: text('name').notNull(),
     description: text('description'),
@@ -33,6 +38,11 @@ export const projects = pgTable(
   (table) => [
     index('projects_owner_id_idx').on(table.ownerId),
     index('projects_created_at_idx').on(table.createdAt),
+    unique('projects_room_id_unique').on(table.roomId),
+    check(
+      'projects_room_id_length_check',
+      sql`char_length(${table.roomId}) between 1 and 128`,
+    ),
   ],
 );
 
@@ -44,7 +54,6 @@ export const projectCollaborators = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     email: text('email').notNull(),
-    clerkUserId: text('clerk_user_id'),
     createdAt: timestamp('created_at', { withTimezone: true, precision: 3 })
       .notNull()
       .defaultNow(),
@@ -62,12 +71,43 @@ export const projectCollaborators = pgTable(
   ],
 );
 
-export const deletedProjects = pgTable('deleted_projects', {
-  projectId: text('project_id').primaryKey(),
-  deletedAt: timestamp('deleted_at', { withTimezone: true, precision: 3 })
-    .notNull()
-    .defaultNow(),
-});
+export const deletedProjects = pgTable(
+  'deleted_projects',
+  {
+    projectId: text('project_id').primaryKey(),
+    roomId: text('room_id').notNull(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true, precision: 3 })
+      .notNull()
+      .defaultNow(),
+    cleanupCompletedAt: timestamp('cleanup_completed_at', {
+      withTimezone: true,
+      precision: 3,
+    }),
+    firstCleanupAt: timestamp('first_cleanup_at', {
+      withTimezone: true,
+      precision: 3,
+    }),
+    nextCleanupAt: timestamp('next_cleanup_at', {
+      withTimezone: true,
+      precision: 3,
+    })
+      .notNull()
+      .defaultNow(),
+    cleanupAttempts: integer('cleanup_attempts').notNull().default(0),
+    lastCleanupAttemptAt: timestamp('last_cleanup_attempt_at', {
+      withTimezone: true,
+      precision: 3,
+    }),
+    lastCleanupError: text('last_cleanup_error'),
+  },
+  (table) => [
+    unique('deleted_projects_room_id_unique').on(table.roomId),
+    index('deleted_projects_pending_cleanup_idx').on(
+      table.cleanupCompletedAt,
+      table.nextCleanupAt,
+    ),
+  ],
+);
 
 export const projectsRelations = relations(projects, ({ many }) => ({
   collaborators: many(projectCollaborators),

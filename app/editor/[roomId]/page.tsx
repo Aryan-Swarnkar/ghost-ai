@@ -10,18 +10,18 @@ import { listProjectsForUser, listSharedProjectsForUser } from "@/lib/projects"
 export const instant = false
 
 interface EditorRoomPageProps {
-  params: Promise<{ roomId: string }>
+  params: Promise<{ projectId: string }>
 }
 
 export default async function EditorRoomPage({ params }: EditorRoomPageProps) {
-  const { roomId } = await params
+  const { projectId } = await params
   const identity = await getCurrentIdentity()
 
   if (!identity) {
     redirect(SIGN_IN_URL)
   }
 
-  const access = await getProjectAccess(roomId, identity)
+  const access = await getProjectAccess(projectId, identity)
 
   if (!access.ok) {
     return <AccessDenied />

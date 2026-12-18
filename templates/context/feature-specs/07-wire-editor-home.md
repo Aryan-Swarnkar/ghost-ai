@@ -17,12 +17,12 @@ Create a hook in `/hooks` that manages dialog state and project mutations.
 - Manage create dialog state.
 - Manage project name input.
 - Generate a short unique suffix.
-- Slugify the name to create the room ID.
+- Slugify the name to create the project ID.
 - Call  `POST api/projects`.
 - Navigate to the new workspace.
 
 
-The project ID and Liveblocks room ID should stay aligned.
+The project ID is used in URLs and APIs. The Liveblocks room ID is a separate `room_id` stored in PostgreSQL and resolved by the auth route.
 
 **Rename**
 
@@ -41,7 +41,7 @@ The project ID and Liveblocks room ID should stay aligned.
 
 Connect the hook to the sidebar and dialogs.
 
-- Create dialog shows room ID preview.
+- Create dialog shows project ID preview.
 - Rename dialog pre-fills current name.
 - Delete dialog shows project name.
 

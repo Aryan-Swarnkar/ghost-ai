@@ -7,16 +7,17 @@ import {
   type Project,
 } from "@/db/schema"
 import { db, type DatabaseClient } from "@/lib/db"
-import { getLiveblocksClient } from "@/lib/liveblocks"
 import { lockProject } from "@/lib/project-lock"
-import { isProjectId } from "@/lib/project-id"
+import { isNewProjectId } from "@/lib/project-id"
+import { attemptProjectDeletion } from "@/lib/project-deletion"
 
-export { isProjectId }
+export { isNewProjectId }
 
 export const DEFAULT_PROJECT_NAME = "Untitled Project"
 
 export interface ProjectDto {
   id: string
+  roomId: string
   name: string
   description: string | null
   status: Project["status"]
@@ -30,7 +31,7 @@ export type ProjectMutationResult =
   | { ok: false; reason: "not_found" | "forbidden" }
 
 export type ProjectOwnershipResult =
-  | { ok: true }
+  | { ok: true; project: Pick<Project, "id" | "roomId" | "ownerId"> }
   | { ok: false; reason: "not_found" | "forbidden" }
 
 export type ParsedProjectName =
@@ -44,6 +45,7 @@ export type ParsedCreateProjectInput =
 export function toProjectDto(project: Project): ProjectDto {
   return {
     id: project.id,
+    roomId: project.roomId,
     name: project.name,
     description: project.description,
     status: project.status,
@@ -67,7 +69,7 @@ export function parseCreateProjectInput(
   let id: string | null = null
 
   if (body.id !== undefined && body.id !== null) {
-    if (typeof body.id !== "string" || !isProjectId(body.id)) {
+    if (typeof body.id !== "string" || !isNewProjectId(body.id)) {
       return { ok: false, error: "Invalid project ID" }
     }
 
@@ -190,7 +192,7 @@ export async function deleteProjectForUser(
   projectId: string,
   ownerId: string
 ): Promise<ProjectMutationResult> {
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     await lockProject(tx, projectId)
 
     const access = await findProjectOwnership(projectId, ownerId, tx)
@@ -199,10 +201,12 @@ export async function deleteProjectForUser(
       return access
     }
 
-    // Delete the room before the database row. If this fails, the project
-    // remains and the owner can retry. Deleting the row first would leave an
-    // orphaned room whose ID could be claimed by another user.
-    await getLiveblocksClient().deleteRoom(projectId)
+    // Make the deletion durable before touching Liveblocks. The delete trigger
+    // only permits this row removal when its tombstone and cleanup job exist.
+    await tx.insert(deletedProjects).values({
+      projectId: access.project.id,
+      roomId: access.project.roomId,
+    })
 
     const [project] = await tx
       .delete(projects)
@@ -210,16 +214,25 @@ export async function deleteProjectForUser(
       .returning()
 
     if (!project) {
-      return { ok: false, reason: "not_found" }
+      throw new Error("Project disappeared during deletion")
     }
 
-    await tx
-      .insert(deletedProjects)
-      .values({ projectId })
-      .onConflictDoNothing({ target: deletedProjects.projectId })
-
-    return { ok: true, project: toProjectDto(project) }
+    return { ok: true as const, project: toProjectDto(project) }
   })
+
+  if (!result.ok) {
+    return result
+  }
+
+  try {
+    await attemptProjectDeletion(projectId)
+  } catch (error) {
+    // The project is already logically deleted. The durable cleanup job will
+    // retry independently, so deletion remains successful for the caller.
+    console.error("Failed to start Liveblocks room cleanup", error)
+  }
+
+  return result
 }
 
 export async function findProjectOwnership(
@@ -228,7 +241,11 @@ export async function findProjectOwnership(
   client: DatabaseClient = db
 ): Promise<ProjectOwnershipResult> {
   const [project] = await client
-    .select({ ownerId: projects.ownerId })
+    .select({
+      id: projects.id,
+      roomId: projects.roomId,
+      ownerId: projects.ownerId,
+    })
     .from(projects)
     .where(eq(projects.id, projectId))
     .limit(1)
@@ -241,7 +258,7 @@ export async function findProjectOwnership(
     return { ok: false, reason: "forbidden" }
   }
 
-  return { ok: true }
+  return { ok: true, project }
 }
 
 function parseProjectName(value: unknown): ParsedProjectName {

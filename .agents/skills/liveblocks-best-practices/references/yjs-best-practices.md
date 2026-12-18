@@ -72,12 +72,27 @@ subdocuments are not necessary. Instead, use a
 const yDoc = new Y.Doc();
 const yMap = yDoc.getMap("editors");
 
-// Create shared types and add to map
-const editorOne = new Y.XmlFragment();
-const editorTwo = new Y.XmlFragment();
-yMap.set("editor-1", editorOne);
-yMap.set("editor-2", editorTwo);
+// Only create and add a shared type when the key does not exist yet.
+function getOrCreateEditor(field: string): Y.XmlFragment {
+  const existing = yMap.get(field);
+
+  if (existing instanceof Y.XmlFragment) {
+    return existing;
+  }
+
+  const fragment = new Y.XmlFragment();
+  yMap.set(field, fragment);
+  return fragment;
+}
+
+const editorOne = getOrCreateEditor("editor-1");
+const editorTwo = getOrCreateEditor("editor-2");
 ```
+
+Never unconditionally replace a mapped fragment with `new Y.XmlFragment()`.
+During concurrent initialization that can overwrite a shared fragment another
+client has already populated. When using Tiptap, prefer `useLiveblocksExtension`
+with the `field` option so the integration manages these shared types for you.
 
 This approach is simpler and performs better for most applications. True use
 cases for subdocuments include having many different large documents that can be

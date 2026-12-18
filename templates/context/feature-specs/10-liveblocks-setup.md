@@ -2,7 +2,7 @@ Set the real-time collaboration infrastructure using LiveBlocks
 
 ## Configuration 
 
-Configure the `LiveBlocks.config.ts` at the project root. Define:
+Configure the `liveblocks.config.ts` at the project root. Define:
 
 ### Presence
 
@@ -26,26 +26,25 @@ Add a helper that deterministically maps a user ID to a consistent color from a 
 
 Create `POST /api/liveblocks-auth`
 
-Use the project ID as the LiveBlocks room ID. 
+Send the project ID in the request body as `{ "projectId": "..." }`. Do not use the project ID as the Liveblocks room ID; resolve the project's `room_id` from PostgreSQL.
 
 This route must:
 
 1. require Clerk authentication,
 
-2. verify project access using the shared membership helper inside a project-locked transaction,
+2. verify project access using the shared membership helper,
 
-3. ensure the private LiveBlocks room exists and grant that user's `usersAccesses` write permission,
-
-4. return an ID token after commit with:
-    - user name
-    - avatar
+3. return a room-scoped Liveblocks access token after verification with:
+    - the project's `room_id` and `["*:write"]` permission,
+    - user name,
+    - avatar,
     - generated cursor color. 
 
-Return `403` for unauthorized or unknown project access. Room permissions are checked by LiveBlocks when clients connect; collaborator removal clears the removed user's room access and broadcasts `USER_REMOVED`.
+Return `403` for unauthorized or unknown project access. Do not create or modify Liveblocks rooms or per-user `usersAccesses` permissions; membership is re-checked in PostgreSQL on every token request. Removing a collaborator deletes the database row and broadcasts a best-effort `ACCESS_CHANGED` room event so clients can revalidate; tokens already issued remain valid until they expire.
 
 ## Check when done
 - this api created works
 - lazily-Cached LiveBlocks Node Client
 - deterministically, map a user ID to one of ten cursor colors via a simple char code hash.
-- That requires clerk auth and returns (401 if missing). Reads the `room` from the request body. (Room ID = project ID). Verifies access via the shared membership helper inside a locked transaction (403 if denied). Ensures the private room exists and grants the user's `usersAccesses` permission with `upsertRoom`. Returns an ID token via `identifyUser` with name, avatar, and color from clerk + the deterministic color. And the `npm run build` passes clean.
+- That requires clerk auth and returns (401 if missing). Reads `projectId` from the request body and resolves the project's `room_id`; unknown or unauthorized projects return 403. Returns a room-scoped access token via `prepareSession()` with name, avatar, and color from Clerk plus the deterministic color. No room creation or `usersAccesses` writes. And the `npm run build` passes clean.
 - `npm run dev` passes

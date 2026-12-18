@@ -19,7 +19,7 @@ export function ProjectDialogs({ actions }: ProjectDialogsProps) {
     activeDialog,
     activeProject,
     name,
-    roomId,
+    projectId,
     isLoading,
     error,
     canSubmit,
@@ -85,14 +85,14 @@ export function ProjectDialogs({ actions }: ProjectDialogsProps) {
 
           <div className="space-y-2">
             <span className="text-xs font-medium text-copy-muted">
-              Room ID
+              Project ID
             </span>
             <p
               aria-live="polite"
               className="overflow-hidden text-ellipsis whitespace-nowrap rounded-lg border border-line bg-page px-2.5 py-1.5 font-mono text-xs"
             >
-              <span className={roomId ? "text-copy" : "text-copy-faint"}>
-                {roomId || "your-project-xxxxxx"}
+              <span className={projectId ? "text-copy" : "text-copy-faint"}>
+                {projectId || "your-project-xxxxxx"}
               </span>
             </p>
           </div>

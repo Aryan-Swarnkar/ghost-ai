@@ -8,7 +8,7 @@ import {
 } from "@/db/schema"
 import { getCurrentUserProfile } from "@/lib/current-user"
 import { db, type DatabaseClient } from "@/lib/db"
-import { isProjectId } from "@/lib/project-id"
+import { isProjectLookupId } from "@/lib/project-id"
 import { toProjectDto, type ProjectDto } from "@/lib/projects"
 
 export interface CurrentIdentity {
@@ -24,7 +24,6 @@ export type ProjectAccessResult =
 
 export interface CollaboratorMembership {
   id: string
-  clerkUserId: string | null
 }
 
 export type ProjectMembershipResult =
@@ -54,18 +53,18 @@ export async function getCurrentIdentity(): Promise<CurrentIdentity | null> {
 }
 
 export async function findProjectMembership(
-  roomId: string,
+  projectId: string,
   identity: CurrentIdentity,
   client: DatabaseClient = db
 ): Promise<ProjectMembershipResult> {
-  if (!isProjectId(roomId)) {
+  if (!isProjectLookupId(projectId)) {
     return { ok: false, reason: "not_found" }
   }
 
   const [project] = await client
     .select()
     .from(projects)
-    .where(eq(projects.id, roomId))
+    .where(eq(projects.id, projectId))
     .limit(1)
 
   if (!project) {
@@ -85,12 +84,11 @@ export async function findProjectMembership(
   const [collaborator] = await client
     .select({
       id: projectCollaborators.id,
-      clerkUserId: projectCollaborators.clerkUserId,
     })
     .from(projectCollaborators)
     .where(
       and(
-        eq(projectCollaborators.projectId, roomId),
+        eq(projectCollaborators.projectId, projectId),
         sql`lower(${projectCollaborators.email}) = ${normalizedEmail}`
       )
     )
@@ -104,10 +102,10 @@ export async function findProjectMembership(
 }
 
 export async function getProjectAccess(
-  roomId: string,
+  projectId: string,
   identity: CurrentIdentity
 ): Promise<ProjectAccessResult> {
-  const membership = await findProjectMembership(roomId, identity)
+  const membership = await findProjectMembership(projectId, identity)
 
   if (!membership.ok) {
     return membership
@@ -121,10 +119,10 @@ export async function getProjectAccess(
 }
 
 export async function userHasProjectAccess(
-  roomId: string,
+  projectId: string,
   identity: CurrentIdentity
 ): Promise<boolean> {
-  const access = await getProjectAccess(roomId, identity)
+  const access = await getProjectAccess(projectId, identity)
 
   return access.ok
 }

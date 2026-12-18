@@ -1,4 +1,4 @@
-import { Liveblocks, LiveblocksError } from "@liveblocks/node"
+import { Liveblocks } from "@liveblocks/node"
 
 const globalForLiveblocks = globalThis as unknown as {
   liveblocksClient: Liveblocks | undefined
@@ -21,35 +21,14 @@ export function getLiveblocksClient(): Liveblocks {
   return client
 }
 
-export async function clearRoomUserAccess(
-  roomId: string,
-  userId: string
-): Promise<boolean> {
-  try {
-    await getLiveblocksClient().updateRoom(roomId, {
-      usersAccesses: { [userId]: null },
-    })
-    return true
-  } catch (error) {
-    // A missing room has no permissions left to clear.
-    if (error instanceof LiveblocksError && error.status === 404) {
-      return false
-    }
-
-    throw error
-  }
-}
-
-export async function broadcastUserRemoved(
-  roomId: string,
-  userId: string
-): Promise<void> {
+export async function broadcastAccessChanged(roomId: string): Promise<void> {
   try {
     await getLiveblocksClient().broadcastEvent(roomId, {
-      type: "USER_REMOVED",
-      userId,
+      type: "ACCESS_CHANGED",
     })
   } catch (error) {
-    console.error("Failed to broadcast Liveblocks user removal", error)
+    // Clients still receive fresh tokens only when they request authorization.
+    // The broadcast is an immediate-revalidation hint, not a security boundary.
+    console.error("Failed to broadcast Liveblocks access change", error)
   }
 }

@@ -1,13 +1,7 @@
-import type { RoomPermissions } from "@liveblocks/node"
-import { eq } from "drizzle-orm"
-
-import { projectCollaborators } from "@/db/schema"
 import { jsonError, readJsonBody } from "@/lib/api"
 import { getCursorColor } from "@/lib/cursor-colors"
-import { db } from "@/lib/db"
-import { broadcastUserRemoved, getLiveblocksClient } from "@/lib/liveblocks"
-import { lockProject } from "@/lib/project-lock"
-import { isProjectId } from "@/lib/project-id"
+import { getLiveblocksClient } from "@/lib/liveblocks"
+import { isProjectLookupId } from "@/lib/project-id"
 import { findProjectMembership, getCurrentIdentity } from "@/lib/project-access"
 
 export async function POST(request: Request) {
@@ -23,76 +17,32 @@ export async function POST(request: Request) {
     return jsonError(400, "Invalid JSON body")
   }
 
-  const room = parseRoom(body.body)
+  const projectId = parseProjectId(body.body)
 
-  if (!room) {
-    return jsonError(400, "A valid room ID is required")
+  if (!projectId) {
+    return jsonError(400, "A valid project ID is required")
   }
 
   try {
-    const authorization = await db.transaction(async (tx) => {
-      await lockProject(tx, room)
+    const membership = await findProjectMembership(projectId, identity)
 
-      const membership = await findProjectMembership(room, identity, tx)
-
-      if (!membership.ok) {
-        return { allowed: false as const, revokedUserId: null }
-      }
-
-      const collaborator = membership.collaborator
-      let revokedUserId: string | null = null
-
-      if (collaborator && collaborator.clerkUserId !== identity.userId) {
-        if (collaborator.clerkUserId) {
-          revokedUserId = collaborator.clerkUserId
-        }
-
-        await tx
-          .update(projectCollaborators)
-          .set({ clerkUserId: identity.userId })
-          .where(eq(projectCollaborators.id, collaborator.id))
-      }
-
-      const usersAccesses: Record<string, RoomPermissions | null> = {
-        [identity.userId]: ["*:write"],
-      }
-
-      if (revokedUserId) {
-        usersAccesses[revokedUserId] = null
-      }
-
-      await getLiveblocksClient().upsertRoom(room, {
-        update: {
-          defaultAccesses: [],
-          usersAccesses,
-        },
-        create: {
-          defaultAccesses: [],
-        },
-      })
-
-      return { allowed: true as const, revokedUserId }
-    })
-
-    if (!authorization.allowed) {
+    if (!membership.ok) {
       return jsonError(403, "Forbidden")
     }
 
-    if (authorization.revokedUserId) {
-      await broadcastUserRemoved(room, authorization.revokedUserId)
-    }
+    const session = getLiveblocksClient().prepareSession(identity.userId, {
+      userInfo: {
+        name: identity.name,
+        avatar: identity.avatar,
+        color: getCursorColor(identity.userId),
+      },
+    })
 
-    const { status, body: tokenBody } = await getLiveblocksClient().identifyUser(
-      identity.userId,
-      {
-        userInfo: {
-          name: identity.name,
-          avatar: identity.avatar,
-          color: getCursorColor(identity.userId),
-        },
-      }
-    )
+    // Access tokens embed this room and permission directly. No per-user room
+    // permissions or Clerk ID bindings need to be written to Liveblocks.
+    session.allow(membership.project.roomId, ["*:write"])
 
+    const { status, body: tokenBody } = await session.authorize()
     return new Response(tokenBody, { status })
   } catch (error) {
     console.error("Failed to authorize Liveblocks session", error)
@@ -100,12 +50,14 @@ export async function POST(request: Request) {
   }
 }
 
-function parseRoom(body: unknown): string | null {
+function parseProjectId(body: unknown): string | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return null
   }
 
-  const room = (body as Record<string, unknown>).room
+  const projectId = (body as Record<string, unknown>).projectId
 
-  return typeof room === "string" && isProjectId(room) ? room : null
+  return typeof projectId === "string" && isProjectLookupId(projectId)
+    ? projectId
+    : null
 }

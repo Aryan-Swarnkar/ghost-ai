@@ -51,6 +51,8 @@ for Comments, and built by the Liveblocks team, you can easily add an emoji
 picker.
 
 ```tsx
+"use client";
+
 import { EmojiPicker } from "frimousse";
 
 export function MyEmojiPicker() {
