@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 10 — Liveblocks setup: typed presence and user metadata, a lazily cached Liveblocks Node client, deterministic cursor colors, and the authenticated room-token route are implemented; Feature 10 is complete. A follow-up architecture review replaced ID-token/ACL authorization with room-scoped access tokens, separated project and room identifiers, and made project deletion database-first with retryable room cleanup.
+- Feature 11 — Base canvas: the Liveblocks-backed React Flow canvas foundation is implemented inside `/editor/[roomId]`; Feature 11 is complete.
 
 ## Completed
 
@@ -123,6 +123,12 @@ change.
   - `lib/project-deletion.ts` now explicitly checks the 65-minute delay after `firstCleanupAt` before setting `cleanupCompletedAt`, rescheduling `nextCleanupAt` under the existing claim-version guard if completion is attempted early. Liveblocks `deleteRoom` calls now use a 10-second `AbortSignal.timeout` that flows into the existing retry backoff.
   - `deleteProjectForUser` no longer awaits Liveblocks cleanup; the project DELETE route schedules best-effort cleanup with Next.js `after()`, while the durable cleanup job remains the retry fallback.
   - Validation: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the three changed TypeScript files, and `npm run build` passed. A scratch-data run with a stubbed Liveblocks client verified +65-minute first-pass scheduling, early-completion rescheduling, late completion, future-job skipping, `AbortSignal` propagation, and that project deletion commits its tombstone without calling Liveblocks on the request path; all scratch rows were removed.
+- Feature 11 — Base canvas:
+  - Added `types/canvas.ts` with `CanvasNodeData` (`label`, `color`, `shape`), `CanvasNode` (`"canvasNode"`), `CanvasEdgeData`, and `CanvasEdge` (`"canvasEdge"`).
+  - Added `components/editor/canvas/canvas-room.tsx`, a client wrapper with `LiveblocksProvider` posting `{ projectId }` to `/api/liveblocks-auth`, `RoomProvider` using `project.roomId` with initial presence `{ cursor: null, isThinking: false }`, a `ClientSideSuspense` loading state, an error boundary, and a `useErrorListener` connection-error fallback.
+  - Added `components/editor/canvas/canvas.tsx` using `useLiveblocksFlow` with suspense and empty initial nodes/edges, passing synced nodes, edges, and change handlers into `ReactFlow`.
+  - Configured the canvas with loose connections, `fitView`, `MiniMap`, and a dot-pattern `Background`; no controls, custom node/edge rendering, persistence, or AI behavior was added.
+  - Replaced the canvas placeholder in `components/editor/editor-workspace.tsx` with the canvas room wrapper and imported the React Flow stylesheet in the root layout; the workspace page remains a server component.
 
 ## In Progress
 
@@ -130,12 +136,13 @@ change.
 
 ## Next Up
 
-- Commit and push the pending changes so GitHub matches the current production deployment, then build the collaborative canvas and Liveblocks room provider inside `/editor/[roomId]`, passing `{ projectId }` to `/api/liveblocks-auth` and listening for `ACCESS_CHANGED`.
+- Commit and push the pending changes so GitHub matches the current production deployment, then continue with the next feature spec (controls, custom node/edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
 
 ## Open Questions
 
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
 - Should the workspace project sidebar open by default so the active room highlight is immediately visible? Feature 08 keeps the existing closed-by-default floating sidebar behavior.
+- What allowed `shape` values and edge data fields should the shared canvas schema standardize before custom node/edge rendering and starter templates are implemented? Feature 11 currently types `shape` as `string` and edge data as an open record because the spec only requires those fields to exist.
 
 ## Architecture Decisions
 
@@ -205,6 +212,12 @@ change.
 - `POST /api/projects` revalidates `/editor`, and the create action calls `router.refresh()` before navigating, so the server-fetched sidebar updates after project creation from either `/editor` or an active workspace.
 - The editor navbar uses `grid-cols-[auto_minmax(0,1fr)_auto]` with a full-width truncating center title, keeping side controls content-sized while the project name yields space.
 - Project rename checks ownership and also includes `ownerId` in the update predicate, preventing a non-owner update if ownership changes between the check and the write.
+- The canvas client wrapper sends the public project ID as `{ projectId }` to `/api/liveblocks-auth` and connects `RoomProvider` to the separate `project.roomId` Liveblocks room identifier.
+- `RoomProvider` initial presence includes both `cursor: null` and `isThinking: false` to satisfy the typed `Presence` contract in `liveblocks.config.ts`.
+- Shared canvas types live in `types/canvas.ts`: `CanvasNodeData` exposes `label`, `color`, and `shape`; `CanvasNode` and `CanvasEdge` use the custom React Flow type literals `"canvasNode"` and `"canvasEdge"`.
+- The canvas uses `useLiveblocksFlow` with suspense and empty initial nodes/edges. React Flow renders synced nodes/edges with loose connections, `fitView`, `MiniMap`, and a dot-pattern `Background`; the React Flow stylesheet is imported once in the root layout.
+- The canvas wrapper surfaces Liveblocks failures through a local error boundary and `useErrorListener` (`ROOM_CONNECTION_ERROR`), with a retry-by-reload fallback. `401`/`403` auth responses map to Liveblocks' permanent `forbidden` result; other non-OK responses throw so the fallback appears.
+- The workspace route remains server-side; only the canvas room wrapper and canvas are client components. `CanvasRoom` is keyed by `roomId` so room/error state resets when switching projects.
 
 ## Session Notes
 
@@ -311,3 +324,8 @@ change.
 - Vercel Hobby rollout setup: generated a local `PROJECT_CLEANUP_SECRET` in `.env.local` (value not recorded), updated `/api/internal/project-cleanup` to accept either `PROJECT_CLEANUP_SECRET` or `CRON_SECRET` with constant-time comparisons, documented both in `.env.example`, and added `vercel.json` with a static Vercel Schedule (`*/15 * * * *`, `GET` path target `/api/internal/project-cleanup`). Legacy Hobby cron jobs are daily-only, while Vercel Schedules permit a 15-minute minimum on Hobby.
 - Vercel rollout setup validation passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the cleanup route, `npm run build`, JSON parsing of `vercel.json`, and a non-destructive Liveblocks `getRooms({ limit: 1 })` call with the configured secret. Production-server smoke test: cleanup returned `200` with `{"processed":0}` for both the local `PROJECT_CLEANUP_SECRET` and `CRON_SECRET`, `401` for a wrong or missing bearer token, `/api/projects` returned `401` unauthenticated, `/editor` returned `307`, and `/sign-in` returned `200`.
 - Vercel rollout completed: linked the checkout to `aryan-6e6e/ghost-ai`; updated `LIVEBLOCKS_SECRET_KEY` from local `.env.local` for Production/Preview, added `CRON_SECRET` as a Secret for Production/Preview (value not recorded), and deployed `dpl_CsAiPZUPttJby6pRunv7bmwMjCmK` to production at `https://ghost-ai-kohl.vercel.app`. The static schedule `project-cleanup` is active (`*/15 * * * *`, GET path `/api/internal/project-cleanup`); a manual invocation succeeded (`schx_5Y5X2Z9WP980NXFR422GEG270D`). Direct HTTPS checks passed: cleanup with `CRON_SECRET` returned `200 {"processed":0}`, missing/wrong token returned `401`, `/api/liveblocks-auth` unauthenticated returned `401`, `/editor` returned `307` to sign-in, and `/sign-in` returned `200`. The automatic protection-bypass secret added by `vercel curl` was removed. All changes remain uncommitted, so GitHub still needs the pending changes committed and pushed.
+- Feature 11 added `types/canvas.ts` and `components/editor/canvas/canvas-room.tsx`, `components/editor/canvas/canvas.tsx`, and `components/editor/canvas/canvas-error-boundary.tsx`.
+- Feature 11 modified `components/editor/editor-workspace.tsx` and `app/layout.tsx` (React Flow stylesheet import). No new dependencies were installed and no `components/ui/*` files were changed.
+- Feature 11 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on all changed TypeScript files, and `npm run build` (compiled in 20.5s; TypeScript 11.0s; `/editor/[roomId]` and all existing routes registered).
+- Authenticated visual testing of the Liveblocks canvas was unavailable without a Clerk test session; the provider wiring, types, and production build were verified. Unauthenticated access remains gated by the workspace access checks.
+- Feature 11 leaves `ACCESS_CHANGED` handling, presence cursors, controls, custom node/edge rendering, persistence, and AI behavior for future features.

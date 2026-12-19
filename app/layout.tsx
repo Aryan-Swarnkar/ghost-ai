@@ -5,6 +5,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { SIGN_IN_URL, SIGN_UP_URL } from "@/lib/auth-routes";
 import { clerkAppearance } from "@/lib/clerk-appearance";
 
+import "@xyflow/react/dist/style.css";
 import "./globals.css";
 
 const geistSans = Geist({
