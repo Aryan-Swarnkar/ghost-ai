@@ -129,6 +129,11 @@ change.
   - Added `components/editor/canvas/canvas.tsx` using `useLiveblocksFlow` with suspense and empty initial nodes/edges, passing synced nodes, edges, and change handlers into `ReactFlow`.
   - Configured the canvas with loose connections, `fitView`, `MiniMap`, and a dot-pattern `Background`; no controls, custom node/edge rendering, persistence, or AI behavior was added.
   - Replaced the canvas placeholder in `components/editor/editor-workspace.tsx` with the canvas room wrapper and imported the React Flow stylesheet in the root layout; the workspace page remains a server component.
+- Review fixes (Liveblocks reference examples and collaborator removal no-op):
+  - Corrected the Liveblocks best-practices references: module-scoped user typing example, `Composer.Submit` plus valid `Composer.Editor` `components` object, block-scoped error switch cases, `useLostConnectionListener` provider nesting, `useOthersConnectionIds`/`useOther` and `useOthersMapped` tuple examples, `LiveList<Shape>` selector null guard, `asChild` design-system link mapping, provider imports and `Avatars` in loading/error examples, returning JSX from `App`, and destructured `useEventListener` plus `info` guards.
+  - `removeCollaboratorForProject()` now uses a removal-specific result: missing/forbidden ownership still returns `not_found`/`forbidden`, while an owned project with no matching row returns `{ ok: true, collaborator: null }` and skips the broadcast. The DELETE route maps that no-op to `204 No Content` and preserves the JSON response and broadcast for actual deletions.
+  - Updated the Feature 11 spec to use `LiveblocksProvider` and `/api/liveblocks-auth`.
+  - Validation: `tsc --noEmit`, scoped ESLint, and `npm run build` passed. A scratch-data run verified owner deletion returns the removed row and broadcasts once, repeat deletion succeeds as a no-op without broadcasting, non-owner deletion returns `forbidden` without mutation, and missing-project deletion returns `not_found`; scratch rows were removed.
 
 ## In Progress
 

@@ -147,7 +147,7 @@ others.map((other) => other.info.avatar);
 ```tsx
 import { useEventListener } from "@liveblocks/react/suspense";
 
-useEventListener((event) => {
+useEventListener(({ event }) => {
   if (event.type === "PLAY") {
     // ...
   }
@@ -167,7 +167,9 @@ import { useRoomInfo } from "@liveblocks/react/suspense";
 
 const { info, error, isLoading } = useRoomInfo("room-id");
 
-info.title;
+if (info) {
+  info.title;
+}
 ```
 
 ```tsx
@@ -175,7 +177,9 @@ import { useGroupInfo } from "@liveblocks/react/suspense";
 
 const { info, error, isLoading } = useGroupInfo("group-id");
 
-info.badge;
+if (info) {
+  info.badge;
+}
 ```
 
 ```tsx

@@ -35,10 +35,10 @@ function Cursors() {
 }
 ```
 
-## ✅ useOtherConnectionIds updates only when users join or leave
+## ✅ useOthersConnectionIds updates only when users join or leave
 
 Using
-[`useOtherConnectionIds`](https://liveblocks.io/docs/api-reference/liveblocks-react#useOtherConnectionIds)
+[`useOthersConnectionIds`](https://liveblocks.io/docs/api-reference/liveblocks-react#useOthersConnectionIds)
 returns an array of connection IDs for other users in the room. This array is
 only updated when a user joins or leaves the room, and NOT when a user's
 presence changes.
@@ -48,16 +48,19 @@ Use this in combination with
 to update components only when this user's presence changes.
 
 ```tsx
-import { useOthers } from "@liveblocks/react/suspense";
+import {
+  useOther,
+  useOthersConnectionIds,
+} from "@liveblocks/react/suspense";
 
 // ✅ Updates only when users join or leave
 function Cursors() {
-  const others = useOthers();
+  const connectionIds = useOthersConnectionIds();
 
   return (
     <div>
-      {others.map((other) => (
-        <Cursor key={other.connectionId} connectionId={other.connectionId} />
+      {connectionIds.map((connectionId) => (
+        <Cursor key={connectionId} connectionId={connectionId} />
       ))}
     </div>
   );
@@ -93,7 +96,7 @@ import { useOthersMapped } from "@liveblocks/react/suspense";
 function Typing() {
   const others = useOthersMapped((other) => other.presence.isTyping);
 
-  // [true, false, true]
+  // [[123, true], [456, false], [789, true]]
   console.log(others);
 
   // ...

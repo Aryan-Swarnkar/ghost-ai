@@ -16,6 +16,8 @@ loading fallbacks and error fallbacks for any components further down your tree.
 ```tsx
 import {
   ClientSideSuspense,
+  LiveblocksProvider,
+  RoomProvider,
   useThreads,
   useOthers,
 } from "@liveblocks/react/suspense"; // ← /suspense export
@@ -40,7 +42,7 @@ function Page() {
         <aside>
           // +++
           <ClientSideSuspense fallback={<div>Loading…</div>}>
-            <LiveAvatars />
+            <Avatars />
           </ClientSideSuspense>
           // +++
         </aside>
@@ -77,7 +79,12 @@ Simple hooks don't need error boundaries, but hooks returning a `{ ... }` format
 do.
 
 ```tsx
-import { useThreads, useOthers } from "@liveblocks/react"; // ← NOT /suspense export
+import {
+  LiveblocksProvider,
+  RoomProvider,
+  useThreads,
+  useOthers,
+} from "@liveblocks/react"; // ← NOT /suspense export
 import { ErrorBoundary } from "react-error-boundary";
 
 function Page() {
@@ -94,7 +101,7 @@ function Page() {
 
         <aside>
           // +++
-          <LiveAvatars />
+          <Avatars />
           // +++
         </aside>
       </RoomProvider>

@@ -51,6 +51,8 @@ declare global {
     };
   }
 }
+
+export {};
 ```
 
 See the `authenticating-with-id-tokens` reference for more information on this

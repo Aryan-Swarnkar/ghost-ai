@@ -42,6 +42,10 @@ export async function DELETE(
       return mutationError(result.reason)
     }
 
+    if (!result.collaborator) {
+      return new Response(null, { status: 204 })
+    }
+
     return Response.json({ collaborator: result.collaborator })
   } catch (error) {
     console.error("Failed to remove collaborator", error)

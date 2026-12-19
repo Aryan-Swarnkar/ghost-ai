@@ -7,7 +7,7 @@ Replace the canvas placeholder with LiveBlocks-backed React Flow canvas
 2. Create a client-side editor/canvas wrapper that sets up the LiveBlocks room. 
 
     It should include: 
-    - `LiveBlocksProvider` using `/api/LiveBlocks-auth` 
+    - `LiveblocksProvider` using `/api/liveblocks-auth`
     - `RoomProvider` using the current room ID.
     - initial presence with `cursor: null`.
     - `ClientSideSuspense` with a simple loading state

@@ -10,6 +10,8 @@ seconds,
 [`useLostConnectionListener`](https://liveblocks.io/docs/api-reference/liveblocks-react#useLostConnectionListener)
 can be used to render UI, allowing you to tell users about this. It must be used
 inside of
+[`RoomProvider`](https://liveblocks.io/docs/api-reference/liveblocks-react#RoomProvider),
+nested inside
 [`LiveblocksProvider`](https://liveblocks.io/docs/api-reference/liveblocks-react#LiveblocksProvider).
 
 ```tsx

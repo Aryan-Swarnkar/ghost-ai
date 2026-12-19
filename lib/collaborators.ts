@@ -35,6 +35,10 @@ export type CollaboratorMutationResult =
       reason: "not_found" | "forbidden" | "already_exists" | "is_owner"
     }
 
+export type RemoveCollaboratorResult =
+  | { ok: true; collaborator: CollaboratorDto | null }
+  | { ok: false; reason: "not_found" | "forbidden" }
+
 export function isCollaboratorId(value: string): boolean {
   return COLLABORATOR_ID_PATTERN.test(value)
 }
@@ -139,7 +143,7 @@ export async function removeCollaboratorForProject(
   projectId: string,
   ownerId: string,
   collaboratorId: string
-): Promise<CollaboratorMutationResult> {
+): Promise<RemoveCollaboratorResult> {
   const removal = await db.transaction(async (tx) => {
     await lockProject(tx, projectId)
 
@@ -159,13 +163,9 @@ export async function removeCollaboratorForProject(
       )
       .returning()
 
-    if (!deleted) {
-      return { ok: false as const, reason: "not_found" as const }
-    }
-
     return {
       ok: true as const,
-      collaborator: toCollaboratorDto(deleted),
+      collaborator: deleted ? toCollaboratorDto(deleted) : null,
       roomId: access.project.roomId,
     }
   })
@@ -174,7 +174,9 @@ export async function removeCollaboratorForProject(
     return removal
   }
 
-  await broadcastAccessChanged(removal.roomId)
+  if (removal.collaborator) {
+    await broadcastAccessChanged(removal.roomId)
+  }
 
   return {
     ok: true,

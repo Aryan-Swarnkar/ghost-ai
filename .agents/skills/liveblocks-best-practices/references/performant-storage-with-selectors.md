@@ -38,7 +38,7 @@ type Shape = LiveObject<{
 declare global {
   interface Liveblocks {
     Storage: {
-      shapes: LiveList<string, Shape>;
+      shapes: LiveList<Shape>;
       people: LiveMap<string, { name: string }>;
     };
   }
@@ -104,6 +104,10 @@ function Shape({ id }: { id: string }) {
     (root) => root.shapes.find((shape) => shape.id === id),
     shallow
   );
+
+  if (!shape) {
+    return null;
+  }
 
   return <div style={{ backgroundColor: shape.color }} />;
 }

@@ -25,6 +25,7 @@ function MyComposer() {
       }}
     >
       <Editor />
+      <Composer.Submit>Send</Composer.Submit>
     </Composer.Form>
   );
 }
@@ -34,7 +35,11 @@ function Editor() {
 
   return (
     <>
-      <Composer.Editor components={/* Your custom component parts */} />
+      <Composer.Editor
+        components={{
+          // Your custom component parts
+        }}
+      />
       <button type="button" onClick={createMention}>Add mention</button>
     </>
   );

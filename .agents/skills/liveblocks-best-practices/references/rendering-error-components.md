@@ -23,6 +23,8 @@ do.
 ```tsx
 import {
   ClientSideSuspense,
+  LiveblocksProvider,
+  RoomProvider,
   useThreads,
   useOthers,
 } from "@liveblocks/react/suspense"; // ← /suspense export
@@ -47,7 +49,7 @@ function Page() {
         <aside>
           // +++
           <ClientSideSuspense fallback={<div>Loading…</div>}>
-            <LiveAvatars />
+            <Avatars />
           </ClientSideSuspense>
           // +++
         </aside>
@@ -81,7 +83,12 @@ paginated hooks like `useThreads` and `useInboxNotifications` return an
 `isLoading` state.
 
 ```tsx
-import { useThreads, useOthers } from "@liveblocks/react"; // ← NOT /suspense export
+import {
+  LiveblocksProvider,
+  RoomProvider,
+  useThreads,
+  useOthers,
+} from "@liveblocks/react"; // ← NOT /suspense export
 import { ErrorBoundary } from "react-error-boundary";
 
 function Page() {
@@ -98,7 +105,7 @@ function Page() {
 
         <aside>
           // +++
-          <LiveAvatars />
+          <Avatars />
           // +++
         </aside>
       </RoomProvider>
