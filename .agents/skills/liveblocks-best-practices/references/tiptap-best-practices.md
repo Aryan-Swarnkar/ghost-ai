@@ -151,48 +151,79 @@ This can happen when:
 
 ### How to enable content validation
 
+If you use Tiptap's collaboration extension, checking invalid collaborative
+content requires `@tiptap/extension-collaboration` **3.33.0 or newer** together
+with `@tiptap/y-tiptap` **3.2.0 or newer**. Older versions do not report invalid
+shared content through `onContentError`, and may modify or delete content that
+does not match the editor schema. The Liveblocks example below uses
+`useLiveblocksExtension()`, which includes its own collaboration integration;
+you do not need to install `@tiptap/extension-collaboration` separately.
+
 Always enable content validation by setting `enableContentCheck: true` and
 implementing an `onContentError` handler:
 
 ```tsx
-import { useEditor } from "@tiptap/react";
+import { EditorContent, useEditor } from "@tiptap/react";
+import { useLiveblocksExtension } from "@liveblocks/react-tiptap";
 import StarterKit from "@tiptap/starter-kit";
 
-const editor = useEditor({
-  extensions: [
-    StarterKit.configure({
-      // Required, Liveblocks extension handles its own history
-      undoRedo: false,
-    }),
-  ],
-  // +++
-  enableContentCheck: true,
-  onContentError: ({ editor, error, disableCollaboration }) => {
-    // Disable collaboration to prevent data corruption
-    disableCollaboration();
+function Editor() {
+  const liveblocks = useLiveblocksExtension();
 
-    // Make the editor read-only to prevent further changes
-    editor.setEditable(false, false);
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({
+        // Required, Liveblocks extension handles its own history
+        undoRedo: false,
+      }),
+      liveblocks,
+    ],
+    // +++
+    enableContentCheck: true,
+    onContentError: ({ editor, error, disableCollaboration }) => {
+      // Stop this client from syncing its local Yjs document. This affects any
+      // editors sharing this client's Yjs document, but does not lock or roll
+      // back the room for other collaborators.
+      disableCollaboration();
 
-    // Log the error for debugging
-    console.error("Content validation error:", error);
+      // Make this editor instance read-only to prevent further local edits
+      editor.setEditable(false, false);
 
-    // Notify the user that there's an issue
-    alert(
-      "There was an error loading this document. The content may be incompatible with the current editor version. The document has been made read-only to prevent data loss."
-    );
-  },
-  // +++
-});
+      // Log the error for debugging
+      console.error("Content validation error:", error);
+
+      // Notify the user that there's an issue
+      alert(
+        "There was an error loading this document. The content may be incompatible with the current editor version. This editor has been made read-only; other collaborators may still be able to edit."
+      );
+    },
+    // +++
+  });
+
+  return <EditorContent editor={editor} />;
+}
 ```
 
-This ensures that:
+`disableCollaboration()` is only meaningful for collaboration-enabled editors.
+In the Liveblocks collaboration integration it disables collaboration and
+destroys the client-side Yjs document, stopping this client's sync and
+affecting any other editor instances sharing that Yjs document. It does not
+delete or repair the room's shared server content, and it does not make other
+collaborators' editors read-only. `editor.setEditable(false, false)` also only
+affects this editor instance.
 
-- Invalid content is detected early
-- Collaboration is disabled to prevent data corruption
-- The editor is made read-only to prevent further changes
+On supported versions, this handler ensures that:
+
+- Invalid collaborative content is detected and reported through `contentError`
+  instead of being deleted from the shared document
+- This client's collaboration sync is stopped to prevent sending invalid changes
+- This editor instance is made read-only to prevent further local edits
 - The issue is logged for debugging
-- Users are notified of the problem
+- The user is notified of the problem
+
+This is client-side detection and containment, not a guarantee against data loss
+or a substitute for server-side validation, backups, or schema migration
+testing.
 
 ## Use initialContent instead of content
 

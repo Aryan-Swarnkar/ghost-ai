@@ -1,7 +1,9 @@
 import { auth } from "@clerk/nextjs/server"
+import { after } from "next/server"
 
 import { jsonError, readJsonBody } from "@/lib/api"
 import { isProjectLookupId } from "@/lib/project-id"
+import { attemptProjectDeletion } from "@/lib/project-deletion"
 import {
   deleteProjectForUser,
   parseRenameProjectInput,
@@ -76,6 +78,16 @@ export async function DELETE(
     if (!result.ok) {
       return mutationError(result.reason)
     }
+
+    // The deletion is already durable. Try cleanup immediately without
+    // delaying the response; the scheduled cleanup job handles failures.
+    after(async () => {
+      try {
+        await attemptProjectDeletion(projectID)
+      } catch (error) {
+        console.error("Failed to start Liveblocks room cleanup", error)
+      }
+    })
 
     return Response.json({ project: result.project })
   } catch (error) {

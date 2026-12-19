@@ -70,12 +70,29 @@ export async function fetchRoom(roomId: string) {
 How you might use this in Next.js.
 
 ```tsx file="app/document/[slug]/page.tsx"
+import { notFound, redirect } from "next/navigation";
+
 export default async function Page({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+
+  // Authenticate the caller and authorize access to this room before using
+  // the secret-key Liveblocks client. `defaultAccesses: []` is only the
+  // default permission for clients in the room; it does not authorize this
+  // server-side call.
+  const user = await getCurrentUser();
+
+  if (!user) {
+    redirect("/sign-in");
+  }
+
+  if (!(await canAccessDocument(user.id, slug))) {
+    notFound();
+  }
+
   const room = await fetchRoom(slug);
 
   if (!room) {
@@ -85,6 +102,11 @@ export default async function Page({
   return <CollaborativeApp title={room.metadata.title} />;
 }
 ```
+
+`getCurrentUser()` and `canAccessDocument()` are placeholders for your own
+authentication and authorization checks. Keep `fetchRoom` and the Liveblocks
+secret key on the server, and only call `getOrCreateRoom` after verifying that
+the signed-in user is allowed to access that specific room or document.
 
 A `title` is never required, but it is another reason you may wish to fetch the
 room beforehand.

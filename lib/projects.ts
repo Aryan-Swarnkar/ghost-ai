@@ -9,7 +9,6 @@ import {
 import { db, type DatabaseClient } from "@/lib/db"
 import { lockProject } from "@/lib/project-lock"
 import { isNewProjectId } from "@/lib/project-id"
-import { attemptProjectDeletion } from "@/lib/project-deletion"
 
 export { isNewProjectId }
 
@@ -219,18 +218,6 @@ export async function deleteProjectForUser(
 
     return { ok: true as const, project: toProjectDto(project) }
   })
-
-  if (!result.ok) {
-    return result
-  }
-
-  try {
-    await attemptProjectDeletion(projectId)
-  } catch (error) {
-    // The project is already logically deleted. The durable cleanup job will
-    // retry independently, so deletion remains successful for the caller.
-    console.error("Failed to start Liveblocks room cleanup", error)
-  }
 
   return result
 }

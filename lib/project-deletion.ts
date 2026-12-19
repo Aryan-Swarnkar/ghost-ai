@@ -15,6 +15,7 @@ import { getLiveblocksClient } from "@/lib/liveblocks"
 
 const CLEANUP_LEASE_MS = 5 * 60 * 1000
 const LATE_CLEANUP_DELAY_MS = 65 * 60 * 1000
+const LIVEBLOCKS_REQUEST_TIMEOUT_MS = 10 * 1000
 const RETRY_BASE_MS = 5 * 60 * 1000
 const RETRY_MAX_MS = 6 * 60 * 60 * 1000
 
@@ -111,10 +112,10 @@ async function claimDeletionJobs(
 }
 
 async function executeDeletionJob(job: DeletionJob): Promise<void> {
-  const now = new Date()
-
   try {
     await deleteRoomIfPresent(job.roomId)
+
+    const now = new Date()
 
     if (!job.firstCleanupAt) {
       await db
@@ -125,6 +126,27 @@ async function executeDeletionJob(job: DeletionJob): Promise<void> {
           // for one hour. Delete again after that window in case it recreated
           // the room, then mark the job complete.
           nextCleanupAt: new Date(now.getTime() + LATE_CLEANUP_DELAY_MS),
+          lastCleanupError: null,
+        })
+        .where(
+          and(
+            eq(deletedProjects.projectId, job.projectId),
+            eq(deletedProjects.cleanupAttempts, job.claimVersion),
+            isNull(deletedProjects.cleanupCompletedAt)
+          )
+        )
+      return
+    }
+
+    const earliestCompletionAt = new Date(
+      job.firstCleanupAt.getTime() + LATE_CLEANUP_DELAY_MS
+    )
+
+    if (now.getTime() < earliestCompletionAt.getTime()) {
+      await db
+        .update(deletedProjects)
+        .set({
+          nextCleanupAt: earliestCompletionAt,
           lastCleanupError: null,
         })
         .where(
@@ -180,7 +202,9 @@ async function executeDeletionJob(job: DeletionJob): Promise<void> {
 
 async function deleteRoomIfPresent(roomId: string): Promise<void> {
   try {
-    await getLiveblocksClient().deleteRoom(roomId)
+    await getLiveblocksClient().deleteRoom(roomId, {
+      signal: AbortSignal.timeout(LIVEBLOCKS_REQUEST_TIMEOUT_MS),
+    })
   } catch (error) {
     // The REST API treats deleting a missing room as a no-op, but the installed
     // Node SDK throws on non-2xx responses. Both outcomes mean cleanup is done.
