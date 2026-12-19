@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 11 — Base canvas: the Liveblocks-backed React Flow canvas foundation is implemented inside `/editor/[roomId]`; Feature 11 is complete.
+- Feature 12 — Shape panel: the bottom shape panel can drag the six supported shapes onto the canvas to create new `canvasNode` nodes; Feature 12 is complete.
 
 ## Completed
 
@@ -134,6 +134,15 @@ change.
   - `removeCollaboratorForProject()` now uses a removal-specific result: missing/forbidden ownership still returns `not_found`/`forbidden`, while an owned project with no matching row returns `{ ok: true, collaborator: null }` and skips the broadcast. The DELETE route maps that no-op to `204 No Content` and preserves the JSON response and broadcast for actual deletions.
   - Updated the Feature 11 spec to use `LiveblocksProvider` and `/api/liveblocks-auth`.
   - Validation: `tsc --noEmit`, scoped ESLint, and `npm run build` passed. A scratch-data run verified owner deletion returns the removed row and broadcasts once, repeat deletion succeeds as a no-op without broadcasting, non-owner deletion returns `forbidden` without mutation, and missing-project deletion returns `not_found`; scratch rows were removed.
+- Feature 12 — Shape panel:
+  - Added `lib/canvas-shapes.ts` with the six `CanvasShape` definitions (`rectangle`, `diamond`, `circle`, `pill`, `cylinder`, `hexagon`), per-shape labels and default sizes, the lowercase `application/x-ghost-ai-shape` drag MIME, `DEFAULT_NODE_COLOR` (`var(--bg-elevated)`), drag payload helpers, and the `${shape}-${Date.now()}-${counter}` node ID generator.
+  - Added `components/editor/canvas/shape-panel.tsx`: a floating pill-shaped toolbar centered at the bottom of the canvas with draggable ghost icon buttons using lucide `RectangleHorizontal`, `Diamond`, `Circle`, `Pill`, `Cylinder`, and `Hexagon`.
+  - Dragging a shape writes `{ shape, width, height }` to the custom drag MIME with `effectAllowed = "copy"`.
+  - Default sizes: rectangle `160×100`, diamond `160×160`, circle `100×100`, pill `160×64`, cylinder `128×112`, hexagon `144×128`; rectangles are wider than tall, circles are square, and diamonds are the largest for label room.
+  - Updated `components/editor/canvas/canvas.tsx` to wrap the flow in `ReactFlowProvider`, handle `dragover` and `drop` on the canvas wrapper, validate the drop payload, convert the pointer to canvas coordinates with `screenToFlowPosition`, and add a new `canvasNode` via `onNodesChange` with an empty label, the default color, the dragged shape, and the payload dimensions.
+  - Added `components/editor/canvas/canvas-node.tsx`, registered as the module-scoped `nodeTypes.canvasNode`, rendering every shape as a simple bordered rectangle with the label centered and the node color applied as its background.
+  - Updated `types/canvas.ts` to add the `CanvasShape` union and `ShapeDragPayload` interface and narrow `CanvasNodeData.shape` to `CanvasShape`.
+  - No new dependencies were installed and no existing generated `components/ui/*` files were changed.
 
 ## In Progress
 
@@ -141,13 +150,13 @@ change.
 
 ## Next Up
 
-- Commit and push the pending changes so GitHub matches the current production deployment, then continue with the next feature spec (controls, custom node/edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
+- Commit and push the pending changes so GitHub matches the current production deployment, then continue with the next feature spec (shape-specific node visuals, controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
 
 ## Open Questions
 
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
 - Should the workspace project sidebar open by default so the active room highlight is immediately visible? Feature 08 keeps the existing closed-by-default floating sidebar behavior.
-- What allowed `shape` values and edge data fields should the shared canvas schema standardize before custom node/edge rendering and starter templates are implemented? Feature 11 currently types `shape` as `string` and edge data as an open record because the spec only requires those fields to exist.
+- What edge data fields should the shared canvas schema standardize before custom edge rendering and starter templates are implemented? Feature 12 now restricts `shape` to the six `CanvasShape` values, but edge data remains an open record.
 
 ## Architecture Decisions
 
@@ -223,6 +232,12 @@ change.
 - The canvas uses `useLiveblocksFlow` with suspense and empty initial nodes/edges. React Flow renders synced nodes/edges with loose connections, `fitView`, `MiniMap`, and a dot-pattern `Background`; the React Flow stylesheet is imported once in the root layout.
 - The canvas wrapper surfaces Liveblocks failures through a local error boundary and `useErrorListener` (`ROOM_CONNECTION_ERROR`), with a retry-by-reload fallback. `401`/`403` auth responses map to Liveblocks' permanent `forbidden` result; other non-OK responses throw so the fallback appears.
 - The workspace route remains server-side; only the canvas room wrapper and canvas are client components. `CanvasRoom` is keyed by `roomId` so room/error state resets when switching projects.
+- Canvas shape metadata lives in `lib/canvas-shapes.ts`: the allowed `CanvasShape` values are standardized as `rectangle`, `diamond`, `circle`, `pill`, `cylinder`, and `hexagon`, with default sizes in `SHAPE_DEFINITIONS` and `DEFAULT_NODE_COLOR` set to the `var(--bg-elevated)` theme token.
+- Shape drag payloads use the custom lowercase MIME `application/x-ghost-ai-shape` and JSON `{ shape, width, height }`. Drops parse and validate the payload before trusting it, and invalid or missing payloads are ignored.
+- The shape panel is an absolute, rounded-full toolbar centered at the bottom of the canvas wrapper, rendered above React Flow. Its icon buttons use shadcn `Button` with ghost/icon styling and lucide shape icons.
+- The canvas is wrapped in `ReactFlowProvider` so the drop handler can call `useReactFlow().screenToFlowPosition({ x: event.clientX, y: event.clientY })`. New nodes are added with `onNodesChange([{ type: "add", item }])`, which persists them through `useLiveblocksFlow` into synced Liveblocks storage.
+- New node IDs use `createCanvasNodeId(shape)` in the form `${shape}-${Date.now()}-${counter}` with a module-scoped incrementing counter. New nodes use `type: "canvasNode"`, `width`/`height` from the drag payload, `data.label = ""`, `data.color = DEFAULT_NODE_COLOR`, and `data.shape` from the payload.
+- `components/editor/canvas/canvas-node.tsx` is registered in a module-scoped `nodeTypes` map keyed `canvasNode`. It renders every shape as a simple bordered rectangle with the label centered and the node color applied as the background; shape-specific visuals remain future work.
 
 ## Session Notes
 
@@ -334,3 +349,7 @@ change.
 - Feature 11 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on all changed TypeScript files, and `npm run build` (compiled in 20.5s; TypeScript 11.0s; `/editor/[roomId]` and all existing routes registered).
 - Authenticated visual testing of the Liveblocks canvas was unavailable without a Clerk test session; the provider wiring, types, and production build were verified. Unauthenticated access remains gated by the workspace access checks.
 - Feature 11 leaves `ACCESS_CHANGED` handling, presence cursors, controls, custom node/edge rendering, persistence, and AI behavior for future features.
+- Feature 12 added `lib/canvas-shapes.ts`, `components/editor/canvas/shape-panel.tsx`, and `components/editor/canvas/canvas-node.tsx`; modified `components/editor/canvas/canvas.tsx` and `types/canvas.ts`; and updated `templates/context/progress-tracker.md`. No new dependencies were installed and no generated `components/ui/*` files were changed.
+- Feature 12 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the five changed TypeScript files, and `npm run build` (compiled in 5.7s; TypeScript 10.0s; all routes registered).
+- Feature 12 helper smoke test passed: all six drag payloads round-tripped through `parseShapeDragPayload`, rectangles were wider than tall, circles were square, diamonds were the largest, malformed payloads and invalid sizes were rejected, and generated IDs contained the shape, timestamp, and incrementing counter.
+- Authenticated visual browser testing of shape dragging and dropping was unavailable without a Clerk test session; payload serialization, validation, ID generation, types, and the production build were verified.
