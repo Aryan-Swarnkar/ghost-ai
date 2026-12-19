@@ -1,6 +1,7 @@
 import { clerkMiddleware } from "@clerk/nextjs/server"
 
 import {
+  isInternalApiRoute,
   isPublicRoute,
   SIGN_IN_URL,
   SIGN_UP_URL,
@@ -8,7 +9,9 @@ import {
 
 export default clerkMiddleware(
   async (auth, request) => {
-    if (isPublicRoute(request.nextUrl.pathname)) {
+    const pathname = request.nextUrl.pathname
+
+    if (isPublicRoute(pathname) || isInternalApiRoute(pathname)) {
       return
     }
 

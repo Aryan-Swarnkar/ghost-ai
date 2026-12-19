@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server"
+import { revalidatePath } from "next/cache"
 
 import { jsonError, readJsonBody } from "@/lib/api"
 import {
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
       return jsonError(409, "Project ID already exists")
     }
 
+    revalidatePath("/editor")
     return Response.json({ project }, { status: 201 })
   } catch (error) {
     console.error("Failed to create project", error)
