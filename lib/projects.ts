@@ -1,15 +1,22 @@
 import { and, desc, eq, ne, sql } from "drizzle-orm"
 
-import { projectCollaborators, projects, type Project } from "@/db/schema"
-import { db } from "@/lib/db"
-import { isProjectId } from "@/lib/project-id"
+import {
+  deletedProjects,
+  projectCollaborators,
+  projects,
+  type Project,
+} from "@/db/schema"
+import { db, type DatabaseClient } from "@/lib/db"
+import { lockProject } from "@/lib/project-lock"
+import { isNewProjectId } from "@/lib/project-id"
 
-export { isProjectId }
+export { isNewProjectId }
 
 export const DEFAULT_PROJECT_NAME = "Untitled Project"
 
 export interface ProjectDto {
   id: string
+  roomId: string
   name: string
   description: string | null
   status: Project["status"]
@@ -20,6 +27,10 @@ export interface ProjectDto {
 
 export type ProjectMutationResult =
   | { ok: true; project: ProjectDto }
+  | { ok: false; reason: "not_found" | "forbidden" }
+
+export type ProjectOwnershipResult =
+  | { ok: true; project: Pick<Project, "id" | "roomId" | "ownerId"> }
   | { ok: false; reason: "not_found" | "forbidden" }
 
 export type ParsedProjectName =
@@ -33,6 +44,7 @@ export type ParsedCreateProjectInput =
 export function toProjectDto(project: Project): ProjectDto {
   return {
     id: project.id,
+    roomId: project.roomId,
     name: project.name,
     description: project.description,
     status: project.status,
@@ -56,7 +68,7 @@ export function parseCreateProjectInput(
   let id: string | null = null
 
   if (body.id !== undefined && body.id !== null) {
-    if (typeof body.id !== "string" || !isProjectId(body.id)) {
+    if (typeof body.id !== "string" || !isNewProjectId(body.id)) {
       return { ok: false, error: "Invalid project ID" }
     }
 
@@ -107,7 +119,7 @@ export async function listSharedProjectsForUser(
   }
 
   const rows = await db
-    .select({ project: projects })
+    .selectDistinct({ project: projects })
     .from(projectCollaborators)
     .innerJoin(projects, eq(projectCollaborators.projectId, projects.id))
     .where(
@@ -121,57 +133,34 @@ export async function listSharedProjectsForUser(
   return rows.map((row) => toProjectDto(row.project))
 }
 
-export async function getProjectForUser(
-  projectId: string,
-  ownerId: string,
-  email: string | null
-): Promise<ProjectDto | null> {
-  const [project] = await db
-    .select()
-    .from(projects)
-    .where(eq(projects.id, projectId))
-    .limit(1)
-
-  if (!project) {
-    return null
-  }
-
-  if (project.ownerId === ownerId) {
-    return toProjectDto(project)
-  }
-
-  const normalizedEmail = email?.trim().toLowerCase() ?? ""
-
-  if (normalizedEmail.length === 0) {
-    return null
-  }
-
-  const [collaborator] = await db
-    .select({ id: projectCollaborators.id })
-    .from(projectCollaborators)
-    .where(
-      and(
-        eq(projectCollaborators.projectId, projectId),
-        sql`lower(${projectCollaborators.email}) = ${normalizedEmail}`
-      )
-    )
-    .limit(1)
-
-  return collaborator ? toProjectDto(project) : null
-}
-
 export async function createProjectForUser(
   ownerId: string,
   name: string,
   id: string | null = null
 ): Promise<ProjectDto | null> {
-  const [project] = await db
-    .insert(projects)
-    .values({ ...(id === null ? {} : { id }), ownerId, name })
-    .onConflictDoNothing({ target: projects.id })
-    .returning()
+  const projectId = id ?? crypto.randomUUID()
 
-  return project ? toProjectDto(project) : null
+  return db.transaction(async (tx) => {
+    await lockProject(tx, projectId)
+
+    const [deleted] = await tx
+      .select({ projectId: deletedProjects.projectId })
+      .from(deletedProjects)
+      .where(eq(deletedProjects.projectId, projectId))
+      .limit(1)
+
+    if (deleted) {
+      return null
+    }
+
+    const [project] = await tx
+      .insert(projects)
+      .values({ id: projectId, ownerId, name })
+      .onConflictDoNothing({ target: projects.id })
+      .returning()
+
+    return project ? toProjectDto(project) : null
+  })
 }
 
 export async function renameProjectForUser(
@@ -179,7 +168,7 @@ export async function renameProjectForUser(
   ownerId: string,
   name: string
 ): Promise<ProjectMutationResult> {
-  const access = await findProjectAccess(projectId, ownerId)
+  const access = await findProjectOwnership(projectId, ownerId)
 
   if (!access.ok) {
     return access
@@ -188,7 +177,7 @@ export async function renameProjectForUser(
   const [project] = await db
     .update(projects)
     .set({ name })
-    .where(eq(projects.id, projectId))
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)))
     .returning()
 
   if (!project) {
@@ -202,30 +191,48 @@ export async function deleteProjectForUser(
   projectId: string,
   ownerId: string
 ): Promise<ProjectMutationResult> {
-  const access = await findProjectAccess(projectId, ownerId)
+  const result = await db.transaction(async (tx) => {
+    await lockProject(tx, projectId)
 
-  if (!access.ok) {
-    return access
-  }
+    const access = await findProjectOwnership(projectId, ownerId, tx)
 
-  const [project] = await db
-    .delete(projects)
-    .where(eq(projects.id, projectId))
-    .returning()
+    if (!access.ok) {
+      return access
+    }
 
-  if (!project) {
-    return { ok: false, reason: "not_found" }
-  }
+    // Make the deletion durable before touching Liveblocks. The delete trigger
+    // only permits this row removal when its tombstone and cleanup job exist.
+    await tx.insert(deletedProjects).values({
+      projectId: access.project.id,
+      roomId: access.project.roomId,
+    })
 
-  return { ok: true, project: toProjectDto(project) }
+    const [project] = await tx
+      .delete(projects)
+      .where(and(eq(projects.id, projectId), eq(projects.ownerId, ownerId)))
+      .returning()
+
+    if (!project) {
+      throw new Error("Project disappeared during deletion")
+    }
+
+    return { ok: true as const, project: toProjectDto(project) }
+  })
+
+  return result
 }
 
-async function findProjectAccess(
+export async function findProjectOwnership(
   projectId: string,
-  ownerId: string
-): Promise<{ ok: true } | { ok: false; reason: "not_found" | "forbidden" }> {
-  const [project] = await db
-    .select({ ownerId: projects.ownerId })
+  ownerId: string,
+  client: DatabaseClient = db
+): Promise<ProjectOwnershipResult> {
+  const [project] = await client
+    .select({
+      id: projects.id,
+      roomId: projects.roomId,
+      ownerId: projects.ownerId,
+    })
     .from(projects)
     .where(eq(projects.id, projectId))
     .limit(1)
@@ -238,7 +245,7 @@ async function findProjectAccess(
     return { ok: false, reason: "forbidden" }
   }
 
-  return { ok: true }
+  return { ok: true, project }
 }
 
 function parseProjectName(value: unknown): ParsedProjectName {

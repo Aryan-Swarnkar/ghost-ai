@@ -53,8 +53,16 @@ const PUBLIC_ROUTES = [SIGN_IN_PATH, SIGN_UP_PATH].filter(
   (path) => path !== "/"
 )
 
+const INTERNAL_API_ROUTES = ["/api/internal/project-cleanup"]
+
 export function isPublicRoute(pathname: string): boolean {
   return PUBLIC_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   )
+}
+
+// Internal operational routes bypass Clerk middleware and enforce their own
+// shared-secret authentication in the route handler.
+export function isInternalApiRoute(pathname: string): boolean {
+  return INTERNAL_API_ROUTES.includes(pathname)
 }

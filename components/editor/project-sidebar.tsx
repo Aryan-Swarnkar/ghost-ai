@@ -34,6 +34,7 @@ export interface ProjectSidebarProps {
   onClose: () => void
   ownedProjects: ProjectDto[]
   sharedProjects: ProjectDto[]
+  activeProjectId: string | null
   onCreateProject: () => void
   onRenameProject: (project: ProjectDto) => void
   onDeleteProject: (project: ProjectDto) => void
@@ -65,6 +66,7 @@ function ProjectEmptyState({
 
 interface ProjectListItemProps {
   project: ProjectDto
+  isActive: boolean
   canManage: boolean
   onRename: (project: ProjectDto) => void
   onDelete: (project: ProjectDto) => void
@@ -72,6 +74,7 @@ interface ProjectListItemProps {
 
 function ProjectListItem({
   project,
+  isActive,
   canManage,
   onRename,
   onDelete,
@@ -80,11 +83,25 @@ function ProjectListItem({
     <div className="flex items-center gap-1 rounded-lg pr-1 transition-colors hover:bg-elevated">
       <Link
         href={`/editor/${project.id}`}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2"
+        aria-current={isActive ? "page" : undefined}
+        className={cn(
+          "flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2",
+          isActive && "bg-brand-dim"
+        )}
       >
-        <Folder className="size-4 shrink-0 text-copy-faint" />
+        <Folder
+          className={cn(
+            "size-4 shrink-0",
+            isActive ? "text-brand" : "text-copy-faint"
+          )}
+        />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-copy-secondary">
+          <p
+            className={cn(
+              "truncate text-sm font-medium",
+              isActive ? "text-copy" : "text-copy-secondary"
+            )}
+          >
             {project.name}
           </p>
           <p className="truncate font-mono text-[0.6875rem] text-copy-faint">
@@ -129,6 +146,7 @@ function ProjectListItem({
 
 interface ProjectListProps {
   projects: ProjectDto[]
+  activeProjectId: string | null
   canManage: boolean
   onRename: (project: ProjectDto) => void
   onDelete: (project: ProjectDto) => void
@@ -136,6 +154,7 @@ interface ProjectListProps {
 
 function ProjectList({
   projects,
+  activeProjectId,
   canManage,
   onRename,
   onDelete,
@@ -146,6 +165,7 @@ function ProjectList({
         <ProjectListItem
           key={project.id}
           project={project}
+          isActive={project.id === activeProjectId}
           canManage={canManage}
           onRename={onRename}
           onDelete={onDelete}
@@ -160,6 +180,7 @@ export function ProjectSidebar({
   onClose,
   ownedProjects,
   sharedProjects,
+  activeProjectId,
   onCreateProject,
   onRenameProject,
   onDeleteProject,
@@ -214,6 +235,7 @@ export function ProjectSidebar({
             {ownedProjects.length > 0 ? (
               <ProjectList
                 projects={ownedProjects}
+                activeProjectId={activeProjectId}
                 canManage
                 onRename={onRenameProject}
                 onDelete={onDeleteProject}
@@ -234,6 +256,7 @@ export function ProjectSidebar({
             {sharedProjects.length > 0 ? (
               <ProjectList
                 projects={sharedProjects}
+                activeProjectId={activeProjectId}
                 canManage={false}
                 onRename={onRenameProject}
                 onDelete={onDeleteProject}
