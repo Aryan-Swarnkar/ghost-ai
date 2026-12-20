@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 12 — Shape panel: the bottom shape panel can drag the six supported shapes onto the canvas to create new `canvasNode` nodes; Feature 12 is complete.
+- Feature 13 — Node shape rendering and drag preview: nodes render their shape variant, SVG shapes scale with node size, and shape drags show a ghost preview; Feature 13 is complete.
 
 ## Completed
 
@@ -143,6 +143,12 @@ change.
   - Added `components/editor/canvas/canvas-node.tsx`, registered as the module-scoped `nodeTypes.canvasNode`, rendering every shape as a simple bordered rectangle with the label centered and the node color applied as its background.
   - Updated `types/canvas.ts` to add the `CanvasShape` union and `ShapeDragPayload` interface and narrow `CanvasNodeData.shape` to `CanvasShape`.
   - No new dependencies were installed and no existing generated `components/ui/*` files were changed.
+- Feature 13 — Node shape rendering and drag preview:
+  - Added `components/editor/canvas/shape-visual.tsx` to render rectangle, pill, and circle with CSS borders/radii and diamond, hexagon, and cylinder with SVG geometry.
+  - SVG shapes use a `0 0 100 100` viewBox with `preserveAspectRatio="none"` and `vector-effect: non-scaling-stroke`, so they stretch with the node's width and height without thickening the border. Fills use the node color; borders use `--border-default` at rest and `--accent-primary` when selected.
+  - Updated `components/editor/canvas/canvas-node.tsx` to compose `ShapeVisual` with a centered label overlay, keeping rendering driven by synced `canvasNode` data.
+  - Updated `components/editor/canvas/shape-panel.tsx` to pre-render offscreen ghost previews at each shape's default size and pass them to `dataTransfer.setDragImage()` anchored at `(0, 0)`, matching the drop handler's top-left placement. The native drag image follows the cursor and disappears on drop or cancel.
+  - No shape-panel layout, drop-node creation, resize, or label-editing behavior changed.
 
 ## In Progress
 
@@ -150,7 +156,7 @@ change.
 
 ## Next Up
 
-- Commit and push the pending changes so GitHub matches the current production deployment, then continue with the next feature spec (shape-specific node visuals, controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
+- Commit and push the pending changes so GitHub matches the current production deployment, then continue with the next feature spec (controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
 
 ## Open Questions
 
@@ -234,10 +240,11 @@ change.
 - The workspace route remains server-side; only the canvas room wrapper and canvas are client components. `CanvasRoom` is keyed by `roomId` so room/error state resets when switching projects.
 - Canvas shape metadata lives in `lib/canvas-shapes.ts`: the allowed `CanvasShape` values are standardized as `rectangle`, `diamond`, `circle`, `pill`, `cylinder`, and `hexagon`, with default sizes in `SHAPE_DEFINITIONS` and `DEFAULT_NODE_COLOR` set to the `var(--bg-elevated)` theme token.
 - Shape drag payloads use the custom lowercase MIME `application/x-ghost-ai-shape` and JSON `{ shape, width, height }`. Drops parse and validate the payload before trusting it, and invalid or missing payloads are ignored.
-- The shape panel is an absolute, rounded-full toolbar centered at the bottom of the canvas wrapper, rendered above React Flow. Its icon buttons use shadcn `Button` with ghost/icon styling and lucide shape icons.
+- The shape panel is an absolute, rounded-full toolbar centered at the bottom of the canvas wrapper, rendered above React Flow. Its icon buttons use shadcn `Button` with ghost/icon styling and lucide shape icons. Dragging a button uses the shape drag payload; clicking a button or activating it with Enter/Space inserts the shape at the viewport center through the same node-creation path.
 - The canvas is wrapped in `ReactFlowProvider` so the drop handler can call `useReactFlow().screenToFlowPosition({ x: event.clientX, y: event.clientY })`. New nodes are added with `onNodesChange([{ type: "add", item }])`, which persists them through `useLiveblocksFlow` into synced Liveblocks storage.
 - New node IDs use `createCanvasNodeId(shape)` in the form `${shape}-${Date.now()}-${counter}` with a module-scoped incrementing counter. New nodes use `type: "canvasNode"`, `width`/`height` from the drag payload, `data.label = ""`, `data.color = DEFAULT_NODE_COLOR`, and `data.shape` from the payload.
-- `components/editor/canvas/canvas-node.tsx` is registered in a module-scoped `nodeTypes` map keyed `canvasNode`. It renders every shape as a simple bordered rectangle with the label centered and the node color applied as the background; shape-specific visuals remain future work.
+- `components/editor/canvas/canvas-node.tsx` is registered in a module-scoped `nodeTypes` map keyed `canvasNode`. Node visuals are centralized in `ShapeVisual`: rectangle, pill, and circle use CSS background/border/radius styling, while diamond, hexagon, and cylinder use SVG paths with `preserveAspectRatio="none"` and `vector-effect: non-scaling-stroke`. Node fills come from `CanvasNodeData.color`; borders use the `line` token at rest and the `brand` token when selected.
+- Shape drag previews use the native HTML5 drag image. `ShapePanel` renders hidden `ShapeVisual` previews at each shape's `SHAPE_DEFINITIONS` size and calls `dataTransfer.setDragImage(preview, 0, 0)` on drag start. The browser owns cursor tracking and removal on drop or cancel, so no custom dragover overlay or additional drag state is required.
 
 ## Session Notes
 
@@ -353,3 +360,8 @@ change.
 - Feature 12 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the five changed TypeScript files, and `npm run build` (compiled in 5.7s; TypeScript 10.0s; all routes registered).
 - Feature 12 helper smoke test passed: all six drag payloads round-tripped through `parseShapeDragPayload`, rectangles were wider than tall, circles were square, diamonds were the largest, malformed payloads and invalid sizes were rejected, and generated IDs contained the shape, timestamp, and incrementing counter.
 - Authenticated visual browser testing of shape dragging and dropping was unavailable without a Clerk test session; payload serialization, validation, ID generation, types, and the production build were verified.
+- Review fix: each shape-panel button now has a native `onClick` action, so Enter and Space insert that shape at the canvas viewport center while drag-and-drop remains unchanged. The insertion path uses `screenToFlowPosition` on the canvas wrapper center and offsets by half the shape's default size; both insertion and drop share `addShapeNode()`. Verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the two changed files, and `npm run build` (compiled in 18.0s; TypeScript 6.4s; all routes registered).
+- Feature 13 added `components/editor/canvas/shape-visual.tsx`; modified `components/editor/canvas/canvas-node.tsx` and `components/editor/canvas/shape-panel.tsx`; and updated `templates/context/progress-tracker.md`. No new dependencies were installed and no generated `components/ui/*` files were changed.
+- Feature 13 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the three changed TypeScript files, and `npm run build` (compiled in 32.2s; TypeScript 41s; all routes registered).
+- Authenticated visual browser testing of shape rendering and the drag ghost was unavailable without a Clerk test session. A render smoke test verified the CSS markup for rectangle/pill/circle and the SVG polygons/path/ellipse for diamond/hexagon/cylinder, plus the rest and selected border tokens; the drag-image wiring, types, and production build were also verified.
+- Feature 13 leaves node resize, label editing, controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior for future features.

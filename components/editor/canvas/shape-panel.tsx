@@ -9,16 +9,19 @@ import {
   RectangleHorizontal,
   type LucideIcon,
 } from "lucide-react"
-import type { DragEvent } from "react"
+import { useRef, type DragEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
   CANVAS_SHAPES,
+  DEFAULT_NODE_COLOR,
   getShapeDragPayload,
   SHAPE_DEFINITIONS,
   SHAPE_DRAG_MIME,
 } from "@/lib/canvas-shapes"
 import type { CanvasShape } from "@/types/canvas"
+
+import { ShapeVisual } from "./shape-visual"
 
 const SHAPE_ICONS: Record<CanvasShape, LucideIcon> = {
   rectangle: RectangleHorizontal,
@@ -29,7 +32,14 @@ const SHAPE_ICONS: Record<CanvasShape, LucideIcon> = {
   hexagon: Hexagon,
 }
 
-export function ShapePanel() {
+export interface ShapePanelProps {
+  onInsertShape: (shape: CanvasShape) => void
+}
+
+export function ShapePanel({ onInsertShape }: ShapePanelProps) {
+  const previewRefs =
+    useRef<Partial<Record<CanvasShape, HTMLDivElement | null>>>({})
+
   function handleDragStart(
     event: DragEvent<HTMLButtonElement>,
     shape: CanvasShape
@@ -39,34 +49,66 @@ export function ShapePanel() {
       JSON.stringify(getShapeDragPayload(shape))
     )
     event.dataTransfer.effectAllowed = "copy"
+
+    const preview = previewRefs.current[shape]
+    if (preview) {
+      // The drop handler places the new node's top-left at the pointer, so
+      // anchor the ghost the same way.
+      event.dataTransfer.setDragImage(preview, 0, 0)
+    }
   }
 
   return (
-    <div
-      role="toolbar"
-      aria-label="Shapes"
-      className="absolute bottom-6 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-surface/95 p-1.5 shadow-lg backdrop-blur"
-    >
-      {CANVAS_SHAPES.map((shape) => {
-        const Icon = SHAPE_ICONS[shape]
-        const label = SHAPE_DEFINITIONS[shape].label.toLowerCase()
+    <>
+      <div
+        role="toolbar"
+        aria-label="Shapes"
+        className="absolute bottom-6 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-surface/95 p-1.5 shadow-lg backdrop-blur"
+      >
+        {CANVAS_SHAPES.map((shape) => {
+          const Icon = SHAPE_ICONS[shape]
+          const label = SHAPE_DEFINITIONS[shape].label.toLowerCase()
 
-        return (
-          <Button
-            key={shape}
-            type="button"
-            variant="ghost"
-            size="icon"
-            draggable
-            aria-label={`Drag ${label} onto canvas`}
-            title={`Drag ${label} onto canvas`}
-            className="cursor-grab rounded-full text-copy-secondary hover:text-copy active:cursor-grabbing"
-            onDragStart={(event) => handleDragStart(event, shape)}
-          >
-            <Icon className="size-5" aria-hidden />
-          </Button>
-        )
-      })}
-    </div>
+          return (
+            <Button
+              key={shape}
+              type="button"
+              variant="ghost"
+              size="icon"
+              draggable
+              aria-label={`Insert ${label} at canvas center`}
+              title={`Drag ${label} onto canvas, or press Enter to insert at center`}
+              className="cursor-grab rounded-full text-copy-secondary hover:text-copy active:cursor-grabbing"
+              onClick={() => onInsertShape(shape)}
+              onDragStart={(event) => handleDragStart(event, shape)}
+            >
+              <Icon className="size-5" aria-hidden />
+            </Button>
+          )
+        })}
+      </div>
+      <div
+        aria-hidden
+        className="pointer-events-none fixed top-0"
+        style={{ left: -10000 }}
+      >
+        {CANVAS_SHAPES.map((shape) => {
+          const { width, height } = SHAPE_DEFINITIONS[shape]
+
+          return (
+            <div
+              key={shape}
+              ref={(node) => {
+                previewRefs.current[shape] = node
+              }}
+              className="opacity-70"
+              style={{ width, height }}
+            >
+              <ShapeVisual shape={shape} color={DEFAULT_NODE_COLOR} />
+            </div>
+          )
+        })}
+      </div>
+    </>
   )
 }

@@ -9,16 +9,23 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  type XYPosition,
 } from "@xyflow/react"
-import { useCallback, type DragEvent } from "react"
+import { useCallback, useRef, type DragEvent } from "react"
 
 import {
   createCanvasNodeId,
   DEFAULT_NODE_COLOR,
   parseShapeDragPayload,
+  SHAPE_DEFINITIONS,
   SHAPE_DRAG_MIME,
 } from "@/lib/canvas-shapes"
-import type { CanvasEdge, CanvasNode } from "@/types/canvas"
+import type {
+  CanvasEdge,
+  CanvasNode,
+  CanvasShape,
+  ShapeDragPayload,
+} from "@/types/canvas"
 
 import { CanvasNodeView } from "./canvas-node"
 import { ShapePanel } from "./shape-panel"
@@ -43,6 +50,31 @@ function CanvasFlow() {
       edges: { initial: [] },
     })
   const { screenToFlowPosition } = useReactFlow()
+  const wrapperRef = useRef<HTMLDivElement>(null)
+
+  const addShapeNode = useCallback(
+    (
+      shape: CanvasShape,
+      position: XYPosition,
+      size: Pick<ShapeDragPayload, "width" | "height">
+    ) => {
+      const node: CanvasNode = {
+        id: createCanvasNodeId(shape),
+        type: "canvasNode",
+        position,
+        width: size.width,
+        height: size.height,
+        data: {
+          label: "",
+          color: DEFAULT_NODE_COLOR,
+          shape,
+        },
+      }
+
+      onNodesChange([{ type: "add", item: node }])
+    },
+    [onNodesChange]
+  )
 
   const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
     if (!event.dataTransfer.types.includes(SHAPE_DRAG_MIME)) {
@@ -70,26 +102,37 @@ function CanvasFlow() {
         y: event.clientY,
       })
 
-      const node: CanvasNode = {
-        id: createCanvasNodeId(payload.shape),
-        type: "canvasNode",
-        position,
-        width: payload.width,
-        height: payload.height,
-        data: {
-          label: "",
-          color: DEFAULT_NODE_COLOR,
-          shape: payload.shape,
-        },
+      addShapeNode(payload.shape, position, payload)
+    },
+    [addShapeNode, screenToFlowPosition]
+  )
+
+  const handleInsertShape = useCallback(
+    (shape: CanvasShape) => {
+      const wrapper = wrapperRef.current
+      if (!wrapper) {
+        return
       }
 
-      onNodesChange([{ type: "add", item: node }])
+      const rect = wrapper.getBoundingClientRect()
+      const center = screenToFlowPosition({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      })
+      const { width, height } = SHAPE_DEFINITIONS[shape]
+
+      addShapeNode(
+        shape,
+        { x: center.x - width / 2, y: center.y - height / 2 },
+        { width, height }
+      )
     },
-    [onNodesChange, screenToFlowPosition]
+    [addShapeNode, screenToFlowPosition]
   )
 
   return (
     <div
+      ref={wrapperRef}
       className="relative h-full w-full"
       onDragOver={handleDragOver}
       onDrop={handleDrop}
@@ -124,7 +167,7 @@ function CanvasFlow() {
           bgColor="var(--bg-base)"
         />
       </ReactFlow>
-      <ShapePanel />
+      <ShapePanel onInsertShape={handleInsertShape} />
     </div>
   )
 }

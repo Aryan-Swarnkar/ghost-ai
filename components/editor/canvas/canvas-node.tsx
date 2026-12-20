@@ -2,19 +2,23 @@
 
 import type { NodeProps } from "@xyflow/react"
 
-import { cn } from "@/lib/utils"
 import type { CanvasNode } from "@/types/canvas"
+
+import { ShapeVisual } from "./shape-visual"
 
 export function CanvasNodeView({ data, selected }: NodeProps<CanvasNode>) {
   return (
-    <div
-      className={cn(
-        "flex h-full w-full items-center justify-center rounded-xl border border-line px-3 text-center text-sm text-copy",
-        selected && "border-brand"
-      )}
-      style={{ backgroundColor: data.color }}
-    >
-      {data.label}
+    <div className="relative h-full w-full">
+      <div className="pointer-events-none absolute inset-0">
+        <ShapeVisual
+          shape={data.shape}
+          color={data.color}
+          selected={selected}
+        />
+      </div>
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-4 text-center text-sm leading-tight text-copy">
+        {data.label}
+      </div>
     </div>
   )
 }
