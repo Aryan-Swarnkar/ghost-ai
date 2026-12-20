@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 15 — Node color toolbar: selected nodes show a floating token-based color toolbar, and choosing a swatch updates both the node background and paired text color through synced canvas state; Feature 15 is complete.
+- Feature 16 — Edge behaviour: every node exposes hover-revealed connection handles on all four sides, new connections render as dimmed right-angle custom edges with light rounded strokes, arrowheads, and inline midpoint labels that edit via EdgeLabelRenderer; Feature 16 is complete.
 
 ## Completed
 
@@ -164,6 +164,13 @@ change.
   - Wired swatch selection to `useReactFlow().updateNodeData()` for `color`, `textColor`, and `colorId`, flowing through the existing `onNodesChange` → `useLiveblocksFlow` state with no server calls.
   - Updated `canvas-node.tsx` so the shape fill, label, placeholder, and inline editor use the active pair while keeping labels readable during editing; toolbar events stop propagation and carry `nodrag`, `nopan`, `nowheel`, and `nokey` so interactions never drag nodes or pan/zoom the canvas.
   - No drag/drop, selection logic, resize, label-editing, dependency, or generated `components/ui/*` changes.
+- Feature 16 — Edge behaviour:
+  - Added four connection handles (`top`, `right`, `bottom`, `left`) to every canvas node using React Flow's `Handle` with unique IDs, all `type="source"`; the existing `ConnectionMode.Loose` lets any handle connect to any other. Handles are 8px white dots with a dark token border, hidden by default with a 150ms fade-in on node hover/focus visibility, and sit above the node visuals and resizer.
+  - Added `lib/canvas-edges.ts` with shared edge constants and `DEFAULT_CANVAS_EDGE_OPTIONS`: `type: "canvasEdge"`, `data: { label: "" }`, a light `--text-secondary` 1.5px stroke with `round` line cap/join, and an `ArrowClosed` marker end using the same token color.
+  - Added `components/editor/canvas/canvas-edge.tsx`, registered in `edgeTypes`, using `getSmoothStepPath` for right-angle routing and its `labelX`/`labelY` midpoint coordinates, `BaseEdge` with a 24px invisible interaction width around the 1.5px visible stroke, and rest opacity `0.6` that brightens to `--text-primary`/full opacity on hover or selection.
+  - Added inline edge label editing via `EdgeLabelRenderer`: double-clicking an edge opens a focused, selected text input positioned at the path midpoint; changes call `useReactFlow().updateEdgeData(id, { label })` through the existing `onEdgesChange` → `useLiveblocksFlow` state, and editing exits on blur, `Escape`, or `Enter` with `nodrag`/`nopan`/`nowheel`/`nokey` and stopped event propagation.
+  - Standardized `CanvasEdgeData` in `types/canvas.ts` with `label: string`; legacy edges without edge data use an empty label fallback.
+  - No dependency, database, shape, resize, color-toolbar, or generated `components/ui/*` changes.
 
 ## In Progress
 
@@ -171,13 +178,12 @@ change.
 
 ## Next Up
 
-- Commit and push the pending changes (including Features 14 and 15) so GitHub matches the current production deployment, then continue with the next feature spec (controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
+- Commit and push the pending changes (including Features 14–16) so GitHub matches the current production deployment, then continue with the next feature spec (controls, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
 
 ## Open Questions
 
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
 - Should the workspace project sidebar open by default so the active room highlight is immediately visible? Feature 08 keeps the existing closed-by-default floating sidebar behavior.
-- What edge data fields should the shared canvas schema standardize before custom edge rendering and starter templates are implemented? Feature 12 now restricts `shape` to the six `CanvasShape` values, but edge data remains an open record.
 
 ## Architecture Decisions
 
@@ -266,6 +272,10 @@ change.
 - Node colors are a fixed token-only palette in `lib/canvas-colors.ts` mapping each `NodeColorId` to a background token and paired text token. `CanvasNodeData.color` remains the background; `textColor` and `colorId` persist the matching text color and active swatch inside the collaborative node data. Legacy nodes without those fields resolve their pair from `color` and fall back to the default pair and primary text.
 - Selected nodes render React Flow's `NodeToolbar` above the node at a 10px offset, independent of viewport zoom. The toolbar is visible only when the node is selected, contains one native button per palette pair with `aria-pressed` and an `Aa` preview, marks the active swatch with an outline and scale, and uses each swatch's text token for a tight two-layer hover box shadow. The toolbar and swatch buttons carry `nodrag`, `nopan`, `nowheel`, and `nokey` plus stopped pointer, mouse, touch, click, double-click, wheel, and keyboard propagation so they do not drag nodes or pan/zoom the canvas.
 - Selecting a swatch calls `useReactFlow().updateNodeData(id, { color, textColor, colorId })`, updating background, surviving text color, active swatch, and collaborators immediately through the existing `onNodesChange` → `useLiveblocksFlow` path. The label overlay inherits `textColor`; placeholders use the same color at reduced opacity; the inline textarea mixes its background from the node background token and uses the paired text color for readability.
+- Every canvas node renders four React Flow `Handle`s at `Position.Top`, `Position.Right`, `Position.Bottom`, and `Position.Left` with unique IDs (`top`, `right`, `bottom`, `left`), all `type="source"`. `ConnectionMode.Loose` makes every handle usable as either connection endpoint. Handle visuals use inline token styles (8px white dot, dark border) to override React Flow's default handle styling, stay hidden with `opacity-0`, fade in through `group-hover:opacity-100` on the node wrapper, and use z-index layering above node visuals and resize controls.
+- Shared edge styling constants live in `lib/canvas-edges.ts`, including `DEFAULT_CANVAS_EDGE_OPTIONS` passed to `<ReactFlow>`. The defaults set `type: "canvasEdge"`, `data: { label: "" }`, a light `--text-secondary` 1.5px stroke with rounded caps/joins, and an `ArrowClosed` marker end; React Flow merges these into `onConnect`, and `useLiveblocksFlow` persists the resulting edge object.
+- `components/editor/canvas/canvas-edge.tsx` is registered in a module-scoped `edgeTypes` map keyed `canvasEdge`. It computes the orthogonal path and midpoint with `getSmoothStepPath` (4px corner radius), renders `BaseEdge` with a 24px invisible interaction width while keeping the visible stroke at 1.5px, dims to `--text-secondary` at 60% opacity at rest, and brightens to `--text-primary` at full opacity when hovered or selected. Local `isHovered` state plus React Flow's `selected` flag drive the active style.
+- `CanvasEdgeData` standardizes `label: string`. Edge labels are stored in synced edge `data.label`, updated via `useReactFlow().updateEdgeData(id, { label })` through `onEdgesChange` → `useLiveblocksFlow`, and positioned in `EdgeLabelRenderer` using `getSmoothStepPath`'s `labelX`/`labelY` with `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`. Double-clicking an edge starts local edit mode; the input is focused/selected, exits on blur/`Escape`/`Enter`, stops canvas interaction events, and uses `nodrag nopan nowheel nokey`. Legacy edges with missing edge data default to an empty label.
 
 ## Session Notes
 
@@ -397,3 +407,7 @@ change.
 - Feature 15 palette smoke test passed: six token-only pairs, legacy background resolved to the default pair and primary text, selected brand pair resolved to cyan background and dark text, and default constants matched.
 - Feature 15 built CSS verification found the toolbar glow/outline utilities and the inline editor placeholder color utility (`hover:box-shadow:var(--swatch-glow)`, `outline-copy`, `outline-brand`, `placeholder:text-[color:var(--node-text-color)]`).
 - Authenticated visual browser testing of toolbar placement, swatch hover/active states, and collaborative recolor was unavailable without a Clerk test session; token pairs, resolution helpers, types, generated CSS, and the production build were verified. Feature 15 leaves controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior for future work.
+- Feature 16 added `lib/canvas-edges.ts` and `components/editor/canvas/canvas-edge.tsx`; modified `types/canvas.ts`, `components/editor/canvas/canvas-node.tsx`, `components/editor/canvas/canvas.tsx`, and `templates/context/progress-tracker.md`. No new dependencies or generated `components/ui/*` changes were made.
+- Feature 16 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the five changed TypeScript files, and `npm run build` (compiled in 12.4s; TypeScript 20.2s; 11 static pages; all routes registered).
+- Feature 16 default-options smoke test passed: `DEFAULT_CANVAS_EDGE_OPTIONS` used `canvasEdge`, an empty label, `var(--text-secondary)` stroke with `round` caps, and an `ArrowClosed` marker in the same token. Built CSS includes the handle fade, edge label input background/ring, truncation, and placeholder utilities.
+- Authenticated visual browser testing of handle hover/connect, edge hover/selection, and collaborative inline edge labeling was unavailable without a Clerk test session; handle/edge wiring, types, generated CSS, helper defaults, and the production build were verified. Feature 16 leaves controls, persistence, `ACCESS_CHANGED` handling, and AI behavior for future work.

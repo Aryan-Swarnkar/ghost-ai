@@ -18,6 +18,7 @@ import {
   DEFAULT_NODE_COLOR_ID,
   DEFAULT_NODE_TEXT_COLOR,
 } from "@/lib/canvas-colors"
+import { DEFAULT_CANVAS_EDGE_OPTIONS } from "@/lib/canvas-edges"
 import {
   createCanvasNodeId,
   parseShapeDragPayload,
@@ -31,11 +32,16 @@ import type {
   ShapeDragPayload,
 } from "@/types/canvas"
 
+import { CanvasEdgeView } from "./canvas-edge"
 import { CanvasNodeView } from "./canvas-node"
 import { ShapePanel } from "./shape-panel"
 
 const nodeTypes = {
   canvasNode: CanvasNodeView,
+}
+
+const edgeTypes = {
+  canvasEdge: CanvasEdgeView,
 }
 
 export function Canvas() {
@@ -151,6 +157,8 @@ function CanvasFlow() {
         onConnect={onConnect}
         onDelete={onDelete}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        defaultEdgeOptions={DEFAULT_CANVAS_EDGE_OPTIONS}
         connectionMode={ConnectionMode.Loose}
         fitView
         colorMode="dark"

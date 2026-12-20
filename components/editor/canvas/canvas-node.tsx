@@ -1,6 +1,12 @@
 "use client"
 
-import { NodeResizer, useReactFlow, type NodeProps } from "@xyflow/react"
+import {
+  Handle,
+  NodeResizer,
+  Position,
+  useReactFlow,
+  type NodeProps,
+} from "@xyflow/react"
 import {
   useCallback,
   useEffect,
@@ -43,6 +49,24 @@ const RESIZE_LINE_STYLE: CSSProperties = {
 const LABEL_EDITOR_STYLE: CSSProperties = {
   backgroundColor:
     "color-mix(in srgb, var(--node-bg-color) 88%, transparent)",
+}
+
+const NODE_HANDLES = [
+  { id: "top", position: Position.Top },
+  { id: "right", position: Position.Right },
+  { id: "bottom", position: Position.Bottom },
+  { id: "left", position: Position.Left },
+] as const
+
+const CONNECTION_HANDLE_STYLE: CSSProperties = {
+  width: 8,
+  height: 8,
+  borderRadius: 9999,
+  borderWidth: 1,
+  borderStyle: "solid",
+  borderColor: "var(--border-default)",
+  backgroundColor: "var(--text-primary)",
+  zIndex: 10,
 }
 
 export function CanvasNodeView({ id, data, selected }: NodeProps<CanvasNode>) {
@@ -162,7 +186,7 @@ export function CanvasNodeView({ id, data, selected }: NodeProps<CanvasNode>) {
   }, [data.label, isEditing])
 
   return (
-    <div className="relative h-full w-full">
+    <div className="group relative h-full w-full">
       <div className="pointer-events-none absolute inset-0">
         <ShapeVisual
           shape={data.shape}
@@ -221,6 +245,16 @@ export function CanvasNodeView({ id, data, selected }: NodeProps<CanvasNode>) {
         isVisible={selected}
         onSelectColor={handleSelectColor}
       />
+      {NODE_HANDLES.map((handle) => (
+        <Handle
+          key={handle.id}
+          id={handle.id}
+          type="source"
+          position={handle.position}
+          style={CONNECTION_HANDLE_STYLE}
+          className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100"
+        />
+      ))}
     </div>
   )
 }
