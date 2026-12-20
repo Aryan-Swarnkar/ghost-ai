@@ -14,8 +14,12 @@ import {
 import { useCallback, useRef, type DragEvent } from "react"
 
 import {
-  createCanvasNodeId,
   DEFAULT_NODE_COLOR,
+  DEFAULT_NODE_COLOR_ID,
+  DEFAULT_NODE_TEXT_COLOR,
+} from "@/lib/canvas-colors"
+import {
+  createCanvasNodeId,
   parseShapeDragPayload,
   SHAPE_DEFINITIONS,
   SHAPE_DRAG_MIME,
@@ -67,6 +71,8 @@ function CanvasFlow() {
         data: {
           label: "",
           color: DEFAULT_NODE_COLOR,
+          textColor: DEFAULT_NODE_TEXT_COLOR,
+          colorId: DEFAULT_NODE_COLOR_ID,
           shape,
         },
       }

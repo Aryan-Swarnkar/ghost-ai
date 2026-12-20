@@ -12,9 +12,9 @@ import {
 import { useRef, type DragEvent } from "react"
 
 import { Button } from "@/components/ui/button"
+import { DEFAULT_NODE_COLOR } from "@/lib/canvas-colors"
 import {
   CANVAS_SHAPES,
-  DEFAULT_NODE_COLOR,
   getShapeDragPayload,
   SHAPE_DEFINITIONS,
   SHAPE_DRAG_MIME,

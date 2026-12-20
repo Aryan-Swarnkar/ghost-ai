@@ -2,8 +2,6 @@ import type { CanvasShape, ShapeDragPayload } from "@/types/canvas"
 
 export const SHAPE_DRAG_MIME = "application/x-ghost-ai-shape"
 
-export const DEFAULT_NODE_COLOR = "var(--bg-elevated)"
-
 export interface ShapeDefinition {
   label: string
   width: number

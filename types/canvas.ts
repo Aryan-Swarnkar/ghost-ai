@@ -14,9 +14,26 @@ export interface ShapeDragPayload {
   height: number
 }
 
+export type NodeColorId =
+  | "default"
+  | "brand"
+  | "ai"
+  | "success"
+  | "warning"
+  | "error"
+
+export interface NodeColorPair {
+  id: NodeColorId
+  label: string
+  background: string
+  text: string
+}
+
 export interface CanvasNodeData extends Record<string, unknown> {
   label: string
   color: string
+  textColor: string
+  colorId: NodeColorId
   shape: CanvasShape
 }
 
