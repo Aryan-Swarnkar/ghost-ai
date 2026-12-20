@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 13 — Node shape rendering and drag preview: nodes render their shape variant, SVG shapes scale with node size, and shape drags show a ghost preview; Feature 13 is complete.
+- Feature 14 — Node editing: selected nodes show subtle resize handles with minimum dimensions, and labels can be edited inline with live collaborative updates; Feature 14 is complete.
 
 ## Completed
 
@@ -147,8 +147,16 @@ change.
   - Added `components/editor/canvas/shape-visual.tsx` to render rectangle, pill, and circle with CSS borders/radii and diamond, hexagon, and cylinder with SVG geometry.
   - SVG shapes use a `0 0 100 100` viewBox with `preserveAspectRatio="none"` and `vector-effect: non-scaling-stroke`, so they stretch with the node's width and height without thickening the border. Fills use the node color; borders use `--border-default` at rest and `--accent-primary` when selected.
   - Updated `components/editor/canvas/canvas-node.tsx` to compose `ShapeVisual` with a centered label overlay, keeping rendering driven by synced `canvasNode` data.
-  - Updated `components/editor/canvas/shape-panel.tsx` to pre-render offscreen ghost previews at each shape's default size and pass them to `dataTransfer.setDragImage()` anchored at `(0, 0)`, matching the drop handler's top-left placement. The native drag image follows the cursor and disappears on drop or cancel.
+  - Updated `components/editor/canvas/shape-panel.tsx` to pre-render in-viewport ghost previews at each shape's default size and pass them to `dataTransfer.setDragImage()` anchored at `(0, 0)`, matching the drop handler's top-left placement. Previews sit at the viewport origin behind the opaque editor shell so the browser can capture them while users never see the source elements. The native drag image follows the cursor and disappears on drop or cancel.
   - No shape-panel layout, drop-node creation, resize, or label-editing behavior changed.
+- Feature 14 — Node editing:
+  - Added React Flow's `NodeResizer` to `components/editor/canvas/canvas-node.tsx`, visible only for selected nodes, with minimum node dimensions of `80×48`.
+  - Kept resize handles subtle and theme-token driven: 8px `--bg-surface` handles with `--accent-primary` borders and 50%-opacity `--accent-primary` resize lines.
+  - Resizing emits React Flow `dimensions` changes through the existing `onNodesChange` / `useLiveblocksFlow` flow, updating shared node `width` and `height`; no `canvas.tsx` handler changes were required.
+  - Added centered inline label editing: empty labels render an `Add label` placeholder in the muted text token, and double-clicking the centered label area opens a textarea directly over the label.
+  - The textarea is controlled by synced `data.label`, grows to fit its content without shifting node dimensions or label layout, preserves line breaks, and updates the shared node on every keystroke through `useReactFlow().updateNodeData()` → existing `onNodesChange` → Liveblocks storage.
+  - Editing selects existing text, closes on blur or `Escape`, and isolates input from the canvas using `nodrag`, `nopan`, and `nowheel` plus stopped pointer, mouse, touch, wheel, double-click, and keydown events.
+  - No shape rendering, shape-panel, drag-preview, drop-node creation, type, or generated `components/ui/*` changes; no new dependencies.
 
 ## In Progress
 
@@ -156,7 +164,7 @@ change.
 
 ## Next Up
 
-- Commit and push the pending changes so GitHub matches the current production deployment, then continue with the next feature spec (controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
+- Commit and push the pending changes (including Feature 14 and the shape-preview fix) so GitHub matches the current production deployment, then continue with the next feature spec (controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
 
 ## Open Questions
 
@@ -244,7 +252,10 @@ change.
 - The canvas is wrapped in `ReactFlowProvider` so the drop handler can call `useReactFlow().screenToFlowPosition({ x: event.clientX, y: event.clientY })`. New nodes are added with `onNodesChange([{ type: "add", item }])`, which persists them through `useLiveblocksFlow` into synced Liveblocks storage.
 - New node IDs use `createCanvasNodeId(shape)` in the form `${shape}-${Date.now()}-${counter}` with a module-scoped incrementing counter. New nodes use `type: "canvasNode"`, `width`/`height` from the drag payload, `data.label = ""`, `data.color = DEFAULT_NODE_COLOR`, and `data.shape` from the payload.
 - `components/editor/canvas/canvas-node.tsx` is registered in a module-scoped `nodeTypes` map keyed `canvasNode`. Node visuals are centralized in `ShapeVisual`: rectangle, pill, and circle use CSS background/border/radius styling, while diamond, hexagon, and cylinder use SVG paths with `preserveAspectRatio="none"` and `vector-effect: non-scaling-stroke`. Node fills come from `CanvasNodeData.color`; borders use the `line` token at rest and the `brand` token when selected.
-- Shape drag previews use the native HTML5 drag image. `ShapePanel` renders hidden `ShapeVisual` previews at each shape's `SHAPE_DEFINITIONS` size and calls `dataTransfer.setDragImage(preview, 0, 0)` on drag start. The browser owns cursor tracking and removal on drop or cancel, so no custom dragover overlay or additional drag state is required.
+- Shape drag previews use the native HTML5 drag image. `ShapePanel` renders `ShapeVisual` previews at each shape's `SHAPE_DEFINITIONS` size at the viewport origin inside a `fixed inset-0 -z-10` container, keeping them within the viewport for reliable browser capture while remaining hidden behind the opaque editor shell. `dataTransfer.setDragImage(preview, 0, 0)` anchors each preview to match the drop handler, and the browser owns cursor tracking and removal on drop or cancel, so no custom dragover overlay or additional drag state is required.
+- Selected canvas nodes render React Flow's `NodeResizer` with `isVisible={selected}` and minimum dimensions `80×48`. Handles are 8px squares filled with `--bg-surface` and bordered in `--accent-primary`; resize lines use `--accent-primary` at 50% opacity. Resizer dimension changes flow through React Flow's `onNodesChange` into `useLiveblocksFlow`, which writes shared `width`/`height` and pauses/resumes Liveblocks history with the `resizing` flag.
+- Canvas node labels are controlled directly by synced `CanvasNodeData.label`. Empty labels show an `Add label` placeholder in the centered label layer; double-clicking the centered label/placeholder opens an auto-growing textarea over the label. The label area carries `nopan` so double-clicking to edit does not trigger canvas zoom, while keeping node dragging available. Every change calls `useReactFlow().updateNodeData(id, { label })`, which emits a `replace` node change through the existing `onNodesChange` → Liveblocks reconcile path. Editing selects existing text, exits on blur or `Escape`, and marks the textarea `nodrag nopan nowheel` with stopped propagation so typing, selection, and wheel scrolling never drag or pan the canvas.
+- Node labels are displayed with `whitespace-pre-wrap` and `break-words` so multiline labels entered in the textarea render with matching line breaks and wrap within the node without changing node dimensions.
 
 ## Session Notes
 
@@ -365,3 +376,8 @@ change.
 - Feature 13 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the three changed TypeScript files, and `npm run build` (compiled in 32.2s; TypeScript 41s; all routes registered).
 - Authenticated visual browser testing of shape rendering and the drag ghost was unavailable without a Clerk test session. A render smoke test verified the CSS markup for rectangle/pill/circle and the SVG polygons/path/ellipse for diamond/hexagon/cylinder, plus the rest and selected border tokens; the drag-image wiring, types, and production build were also verified.
 - Feature 13 leaves node resize, label editing, controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior for future features.
+- Review fix: shape drag previews previously sat at `left: -10000px`, outside the viewport when passed to `setDragImage`. `shape-panel.tsx` now places the preview container at `fixed inset-0 -z-10` with previews absolutely positioned at the viewport origin, keeping each preview in the viewport for reliable browser capture while remaining hidden behind the opaque editor shell. Verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint, and `npm run build` (compiled in 51s; TypeScript 70s; all routes registered).
+- Feature 14 modified `components/editor/canvas/canvas-node.tsx` and `templates/context/progress-tracker.md`; no other files were changed. No new dependencies were installed and no generated `components/ui/*` files were changed.
+- Feature 14 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on `components/editor/canvas/canvas-node.tsx`, and `npm run build` (compiled in 15.5s; TypeScript 7.4s; all routes registered).
+- Feature 14 data smoke test passed using `@liveblocks/core` `LiveObject`: reconciling a changed `data.label` preserved position, dimensions, shape, and color; writing resized `width`/`height` retained the updated label; the Liveblocks flow map serialized `nodes`/`edges`. The verified built CSS includes the textarea utilities (`bg-page/80`, `ring-brand/60`, `whitespace-pre-wrap`, `break-words`, `placeholder:text-copy-muted`, `select-text`, `overflow-y-auto`).
+- Authenticated visual browser testing of resize handles and inline label editing was unavailable without a Clerk test session; resizer wiring, collaborative update path, types, CSS generation, and the production build were verified. Feature 14 leaves controls, custom edge rendering, persistence, `ACCESS_CHANGED` handling, and AI behavior for future features.

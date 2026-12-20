@@ -87,10 +87,12 @@ export function ShapePanel({ onInsertShape }: ShapePanelProps) {
           )
         })}
       </div>
+      {/* Keep preview sources inside the viewport so the browser can capture
+          them for setDragImage, but behind the opaque editor shell so users
+          never see them directly. */}
       <div
         aria-hidden
-        className="pointer-events-none fixed top-0"
-        style={{ left: -10000 }}
+        className="pointer-events-none fixed inset-0 -z-10"
       >
         {CANVAS_SHAPES.map((shape) => {
           const { width, height } = SHAPE_DEFINITIONS[shape]
@@ -101,7 +103,7 @@ export function ShapePanel({ onInsertShape }: ShapePanelProps) {
               ref={(node) => {
                 previewRefs.current[shape] = node
               }}
-              className="opacity-70"
+              className="absolute top-0 left-0 opacity-70"
               style={{ width, height }}
             >
               <ShapeVisual shape={shape} color={DEFAULT_NODE_COLOR} />
