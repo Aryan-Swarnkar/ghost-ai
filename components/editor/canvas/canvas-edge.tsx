@@ -26,6 +26,7 @@ import {
   CANVAS_EDGE_REST_STROKE,
   CANVAS_EDGE_STROKE_WIDTH,
 } from "@/lib/canvas-edges"
+import { cn } from "@/lib/utils"
 import type { CanvasEdge } from "@/types/canvas"
 
 const EDGE_LABEL_PLACEHOLDER = "Add label"
@@ -68,13 +69,32 @@ export function CanvasEdgeView({
     setIsHovered(false)
   }, [])
 
-  const handleStartEditing = useCallback(
-    (event: MouseEvent<SVGGElement> | MouseEvent<HTMLDivElement>) => {
-      event.preventDefault()
+  const handleStartEditing = useCallback((event: SyntheticEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    setIsEditing(true)
+  }, [])
+
+  const handleLabelKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>) => {
       event.stopPropagation()
-      setIsEditing(true)
+
+      if (event.key === "Enter" || event.key === " ") {
+        handleStartEditing(event)
+      }
     },
-    []
+    [handleStartEditing]
+  )
+
+  const handleLabelClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation()
+
+      if (event.detail === 0) {
+        handleStartEditing(event)
+      }
+    },
+    [handleStartEditing]
   )
 
   const handleLabelChange = useCallback(
@@ -177,11 +197,21 @@ export function CanvasEdgeView({
               aria-label="Edge label"
               className="nodrag nopan nowheel nokey w-40 rounded-lg border border-line bg-page/95 px-2 py-1 text-center text-xs leading-tight text-copy shadow-lg ring-1 ring-brand/60 outline-none select-text placeholder:text-copy-muted"
             />
-          ) : label.length > 0 ? (
-            <div className="max-w-48 cursor-text truncate rounded-md border border-line bg-surface/95 px-2 py-0.5 text-xs leading-tight text-copy shadow-sm select-none">
-              {label}
-            </div>
-          ) : null}
+          ) : (
+            <button
+              type="button"
+              onDoubleClick={handleStartEditing}
+              onKeyDown={handleLabelKeyDown}
+              onClick={handleLabelClick}
+              className={cn(
+                "nodrag nopan nowheel nokey max-w-48 cursor-text truncate rounded-md border border-line bg-surface/95 px-2 py-0.5 text-xs leading-tight shadow-sm select-none",
+                label.length > 0 ? "text-copy" : "text-copy-muted",
+                label.length === 0 && "opacity-0 focus-visible:opacity-100"
+              )}
+            >
+              {label.length > 0 ? label : EDGE_LABEL_PLACEHOLDER}
+            </button>
+          )}
         </div>
       </EdgeLabelRenderer>
     </>
