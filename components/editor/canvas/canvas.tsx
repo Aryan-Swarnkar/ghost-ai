@@ -7,20 +7,142 @@ import {
   ConnectionMode,
   MiniMap,
   ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type XYPosition,
 } from "@xyflow/react"
+import { useCallback, useRef, type DragEvent } from "react"
 
-import type { CanvasEdge, CanvasNode } from "@/types/canvas"
+import {
+  DEFAULT_NODE_COLOR,
+  DEFAULT_NODE_COLOR_ID,
+  DEFAULT_NODE_TEXT_COLOR,
+} from "@/lib/canvas-colors"
+import {
+  createCanvasNodeId,
+  parseShapeDragPayload,
+  SHAPE_DEFINITIONS,
+  SHAPE_DRAG_MIME,
+} from "@/lib/canvas-shapes"
+import type {
+  CanvasEdge,
+  CanvasNode,
+  CanvasShape,
+  ShapeDragPayload,
+} from "@/types/canvas"
+
+import { CanvasNodeView } from "./canvas-node"
+import { ShapePanel } from "./shape-panel"
+
+const nodeTypes = {
+  canvasNode: CanvasNodeView,
+}
 
 export function Canvas() {
+  return (
+    <ReactFlowProvider>
+      <CanvasFlow />
+    </ReactFlowProvider>
+  )
+}
+
+function CanvasFlow() {
   const { nodes, edges, onNodesChange, onEdgesChange, onConnect, onDelete } =
     useLiveblocksFlow<CanvasNode, CanvasEdge>({
       suspense: true,
       nodes: { initial: [] },
       edges: { initial: [] },
     })
+  const { screenToFlowPosition } = useReactFlow()
+  const wrapperRef = useRef<HTMLDivElement>(null)
+
+  const addShapeNode = useCallback(
+    (
+      shape: CanvasShape,
+      position: XYPosition,
+      size: Pick<ShapeDragPayload, "width" | "height">
+    ) => {
+      const node: CanvasNode = {
+        id: createCanvasNodeId(shape),
+        type: "canvasNode",
+        position,
+        width: size.width,
+        height: size.height,
+        data: {
+          label: "",
+          color: DEFAULT_NODE_COLOR,
+          textColor: DEFAULT_NODE_TEXT_COLOR,
+          colorId: DEFAULT_NODE_COLOR_ID,
+          shape,
+        },
+      }
+
+      onNodesChange([{ type: "add", item: node }])
+    },
+    [onNodesChange]
+  )
+
+  const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer.types.includes(SHAPE_DRAG_MIME)) {
+      return
+    }
+
+    event.preventDefault()
+    event.dataTransfer.dropEffect = "copy"
+  }, [])
+
+  const handleDrop = useCallback(
+    (event: DragEvent<HTMLDivElement>) => {
+      event.preventDefault()
+
+      const payload = parseShapeDragPayload(
+        event.dataTransfer.getData(SHAPE_DRAG_MIME)
+      )
+
+      if (!payload) {
+        return
+      }
+
+      const position = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      })
+
+      addShapeNode(payload.shape, position, payload)
+    },
+    [addShapeNode, screenToFlowPosition]
+  )
+
+  const handleInsertShape = useCallback(
+    (shape: CanvasShape) => {
+      const wrapper = wrapperRef.current
+      if (!wrapper) {
+        return
+      }
+
+      const rect = wrapper.getBoundingClientRect()
+      const center = screenToFlowPosition({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2,
+      })
+      const { width, height } = SHAPE_DEFINITIONS[shape]
+
+      addShapeNode(
+        shape,
+        { x: center.x - width / 2, y: center.y - height / 2 },
+        { width, height }
+      )
+    },
+    [addShapeNode, screenToFlowPosition]
+  )
 
   return (
-    <div className="h-full w-full">
+    <div
+      ref={wrapperRef}
+      className="relative h-full w-full"
+      onDragOver={handleDragOver}
+      onDrop={handleDrop}
+    >
       <ReactFlow<CanvasNode, CanvasEdge>
         nodes={nodes}
         edges={edges}
@@ -28,6 +150,7 @@ export function Canvas() {
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
         onDelete={onDelete}
+        nodeTypes={nodeTypes}
         connectionMode={ConnectionMode.Loose}
         fitView
         colorMode="dark"
@@ -50,6 +173,7 @@ export function Canvas() {
           bgColor="var(--bg-base)"
         />
       </ReactFlow>
+      <ShapePanel onInsertShape={handleInsertShape} />
     </div>
   )
 }
