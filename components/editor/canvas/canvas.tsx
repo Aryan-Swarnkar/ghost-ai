@@ -1,17 +1,24 @@
 "use client"
 
+import {
+  useCanRedo,
+  useCanUndo,
+  useRedo,
+  useUndo,
+} from "@liveblocks/react"
 import { useLiveblocksFlow } from "@liveblocks/react-flow"
 import {
   Background,
   BackgroundVariant,
   ConnectionMode,
-  MiniMap,
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
   type XYPosition,
 } from "@xyflow/react"
 import { useCallback, useRef, type DragEvent } from "react"
+
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 
 import {
   DEFAULT_NODE_COLOR,
@@ -32,6 +39,7 @@ import type {
   ShapeDragPayload,
 } from "@/types/canvas"
 
+import { CanvasControls } from "./canvas-controls"
 import { CanvasEdgeView } from "./canvas-edge"
 import { CanvasNodeView } from "./canvas-node"
 import { ShapePanel } from "./shape-panel"
@@ -61,6 +69,12 @@ function CanvasFlow() {
     })
   const { screenToFlowPosition } = useReactFlow()
   const wrapperRef = useRef<HTMLDivElement>(null)
+  const undo = useUndo()
+  const redo = useRedo()
+  const canUndo = useCanUndo()
+  const canRedo = useCanRedo()
+
+  useKeyboardShortcuts({ undo, redo })
 
   const addShapeNode = useCallback(
     (
@@ -163,16 +177,6 @@ function CanvasFlow() {
         fitView
         colorMode="dark"
       >
-        <MiniMap
-          position="bottom-right"
-          bgColor="var(--bg-surface)"
-          maskColor="color-mix(in srgb, var(--bg-base) 70%, transparent)"
-          nodeColor="var(--bg-subtle)"
-          nodeStrokeColor="var(--border-subtle)"
-          maskStrokeColor="var(--border-default)"
-          pannable
-          zoomable
-        />
         <Background
           variant={BackgroundVariant.Dots}
           gap={20}
@@ -182,6 +186,12 @@ function CanvasFlow() {
         />
       </ReactFlow>
       <ShapePanel onInsertShape={handleInsertShape} />
+      <CanvasControls
+        canUndo={canUndo}
+        canRedo={canRedo}
+        onUndo={undo}
+        onRedo={redo}
+      />
     </div>
   )
 }

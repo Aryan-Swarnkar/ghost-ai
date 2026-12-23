@@ -9,7 +9,7 @@ change.
 
 ## Current Goal
 
-- Feature 16 — Edge behaviour: every node exposes hover-revealed connection handles on all four sides, new connections render as dimmed right-angle custom edges with light rounded strokes, arrowheads, and inline midpoint labels that edit via EdgeLabelRenderer; Feature 16 is complete.
+- Feature 18 — Starter templates: a static `CanvasTemplate` library provides `microservices`, `ci-cd-pipeline`, and `event-driven-system` snapshots using shared canvas types and node colors, and a controlled starter-templates dialog shows scrollable template cards with lightweight SVG diagram previews and an `onImport` callback; Feature 18 is complete.
 
 ## Completed
 
@@ -171,6 +171,18 @@ change.
   - Added inline edge label editing via `EdgeLabelRenderer`: double-clicking an edge opens a focused, selected text input positioned at the path midpoint; changes call `useReactFlow().updateEdgeData(id, { label })` through the existing `onEdgesChange` → `useLiveblocksFlow` state, and editing exits on blur, `Escape`, or `Enter` with `nodrag`/`nopan`/`nowheel`/`nokey` and stopped event propagation.
   - Standardized `CanvasEdgeData` in `types/canvas.ts` with `label: string`; legacy edges without edge data use an empty label fallback.
   - No dependency, database, shape, resize, color-toolbar, or generated `components/ui/*` changes.
+- Feature 17 — Canvas ergonomics:
+  - Added `components/editor/canvas/canvas-controls.tsx`: a pill-shaped floating toolbar at the bottom-left of the canvas (`bottom-6 left-6 z-20`) with a zoom group (zoom out, fit view, zoom in) and a history group (undo, redo), separated by a thin `bg-line` divider. Zoom buttons call `useReactFlow()`'s `zoomOut`, `fitView`, and `zoomIn` with a 200ms animation; undo/redo buttons call Liveblocks `useUndo`/`useRedo` and are disabled when `useCanUndo`/`useCanRedo` are false, using the generated Button's dimmed disabled styling.
+  - Added `hooks/useKeyboardShortcuts.ts`: listens on `window`, uses `useReactFlow()` for animated zoom, receives `undo`/`redo` handlers, and ignores events originating from inputs, textareas, selects, contenteditable elements, or composing/editable fields. Supports `+`/`=` zoom in, `-` zoom out, `Cmd/Ctrl+Z` undo, `Cmd/Ctrl+Shift+Z` redo, and `Cmd/Ctrl+Y` redo.
+  - Updated `components/editor/canvas/canvas.tsx` to call the Liveblocks history hooks, wire `useKeyboardShortcuts`, render `CanvasControls`, and remove the `MiniMap` import and element.
+  - No shape-panel, node/edge rendering, collaborative state setup, dependency, or generated `components/ui/*` changes.
+- Feature 18 — Starter templates:
+  - Added `components/editor/starter-templates.ts` with the `CanvasTemplate` interface (`id`, `name`, `description`, `nodes`, `edges`) and `CANVAS_TEMPLATES`, containing `microservices`, `ci-cd-pipeline`, and `event-driven-system` snapshots typed with `CanvasNode` and `CanvasEdge`.
+  - Added template node and edge helpers: nodes derive dimensions from `SHAPE_DEFINITIONS` and `color`/`textColor`/`colorId` from `getNodeColorPair()`; edges spread `DEFAULT_CANVAS_EDGE_OPTIONS`, use the `canvasEdge` type, labeled `data.label`, and explicit top/right/bottom/left handles.
+  - Added `components/editor/starter-templates-model.tsx` exporting the controlled `StarterTemplatesModel` (`open`, `onOpenChange`, `onImport`) wrapping `EditorDialog` with a scrollable (`max-h-[60vh] overflow-y-auto`) responsive card grid.
+  - Each card shows a lightweight SVG preview, template name, description, and an **Import template** button that calls `onImport(template)` and closes via `onOpenChange(false)`.
+  - Previews use a fixed `240×160` viewBox, compute bounds from node positions/sizes, uniformly scale and center with 14px padding, draw edges as center-to-center lines, and render shape-specific node visuals from `data.shape` and `data.color` without React Flow.
+  - No dependencies, generated `components/ui/*` files, canvas wiring, or Liveblocks import behavior were added; wiring and import semantics are recorded as an open question.
 
 ## In Progress
 
@@ -178,12 +190,13 @@ change.
 
 ## Next Up
 
-- Commit and push the pending changes (including Features 14–16) so GitHub matches the current production deployment, then continue with the next feature spec (controls, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work).
+- Commit and push the pending changes so GitHub matches the current production deployment. Starter-template entry-point and import wiring, persistence, `ACCESS_CHANGED` handling, and AI behavior remain future work.
 
 ## Open Questions
 
 - Should `GET /api/projects` paginate or cap results, and should `POST /api/projects` enforce a per-owner project quota? Feature 06 intentionally leaves both unbounded because the spec only requires owner-scoped CRUD; this needs a product decision before the UI depends on the full-list response.
 - Should the workspace project sidebar open by default so the active room highlight is immediately visible? Feature 08 keeps the existing closed-by-default floating sidebar behavior.
+- Where should the starter templates dialog be opened from, and what should the `onImport` callback do: replace or append to the current canvas, how should node/edge IDs be remapped on repeat imports, and should the viewport fit the imported diagram? Feature 18 implements only the template library, controlled dialog, and callback.
 
 ## Architecture Decisions
 
@@ -276,6 +289,11 @@ change.
 - Shared edge styling constants live in `lib/canvas-edges.ts`, including `DEFAULT_CANVAS_EDGE_OPTIONS` passed to `<ReactFlow>`. The defaults set `type: "canvasEdge"`, `data: { label: "" }`, a light `--text-secondary` 1.5px stroke with rounded caps/joins, and an `ArrowClosed` marker end; React Flow merges these into `onConnect`, and `useLiveblocksFlow` persists the resulting edge object.
 - `components/editor/canvas/canvas-edge.tsx` is registered in a module-scoped `edgeTypes` map keyed `canvasEdge`. It computes the orthogonal path and midpoint with `getSmoothStepPath` (4px corner radius), renders `BaseEdge` with a 24px invisible interaction width while keeping the visible stroke at 1.5px, dims to `--text-secondary` at 60% opacity at rest, and brightens to `--text-primary` at full opacity when hovered or selected. Local `isHovered` state plus React Flow's `selected` flag drive the active style.
 - `CanvasEdgeData` standardizes `label: string`. Edge labels are stored in synced edge `data.label`, updated via `useReactFlow().updateEdgeData(id, { label })` through `onEdgesChange` → `useLiveblocksFlow`, and positioned in `EdgeLabelRenderer` using `getSmoothStepPath`'s `labelX`/`labelY` with `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`. Double-clicking an edge starts local edit mode; the input is focused/selected, exits on blur/`Escape`/`Enter`, stops canvas interaction events, and uses `nodrag nopan nowheel nokey`. Legacy edges with missing edge data default to an empty label.
+- The canvas control bar is a self-contained overlay rendered alongside `ShapePanel`, positioned `bottom-6 left-6 z-20` with the same pill surface treatment as the shape panel. `CanvasFlow` owns the Liveblocks history hooks (`useUndo`, `useRedo`, `useCanUndo`, `useCanRedo`) and passes the handlers and disabled flags to `CanvasControls`; the zoom group uses `useReactFlow()` directly with a 200ms animation duration for zoom in, zoom out, and fit view.
+- `hooks/useKeyboardShortcuts.ts` uses `useReactFlow()` for animated zoom and receives `undo`/`redo` handlers. Its window `keydown` listener ignores inputs, textareas, selects, contenteditable elements, and IME composition, supports plain `+`/`=` and `-` zoom (so Ctrl/Cmd browser zoom is untouched), and handles `Cmd/Ctrl+Z` undo, `Cmd/Ctrl+Shift+Z` redo, and `Cmd/Ctrl+Y` redo. The minimap was removed; the background dots remain.
+- Starter templates are static canvas snapshots in `components/editor/starter-templates.ts` exposed as `CANVAS_TEMPLATES: readonly CanvasTemplate[]`. Template node IDs are template-prefixed, and node dimensions come from `SHAPE_DEFINITIONS` and color pairs from `getNodeColorPair()` so templates stay aligned with shared shape/color metadata. Template edge IDs are `${source}-${target}`; edges carry `type: "canvasEdge"`, labeled `data.label`, explicit source/target handles, and the shared `DEFAULT_CANVAS_EDGE_OPTIONS`.
+- `components/editor/starter-templates-model.tsx` exports the controlled `StarterTemplatesModel` dialog (`open`, `onOpenChange`, `onImport`). `EditorDialog` is widened with `sm:max-w-3xl`; cards sit in a scrollable `max-h-[60vh] overflow-y-auto` container with an `sm:grid-cols-2` grid. Card import buttons call `onImport(template)` before `onOpenChange(false)`. The component is not yet mounted in the editor or wired to Liveblocks.
+- Template previews are plain inline SVGs with a fixed `240×160` viewBox, not React Flow instances. Preview bounds are computed from each template node's position and dimensions (falling back to shape defaults); a uniform scale fits bounds into the viewBox with 14px padding and centering. Edges render first as center-to-center lines, then nodes render using shape-specific SVG geometry and `CanvasNodeData.color`, with `--text-secondary` edge strokes and `--border-default` node strokes.
 
 ## Session Notes
 
@@ -412,3 +430,10 @@ change.
 - Feature 16 default-options smoke test passed: `DEFAULT_CANVAS_EDGE_OPTIONS` used `canvasEdge`, an empty label, `var(--text-secondary)` stroke with `round` caps, and an `ArrowClosed` marker in the same token. Built CSS includes the handle fade, edge label input background/ring, truncation, and placeholder utilities.
 - Authenticated visual browser testing of handle hover/connect, edge hover/selection, and collaborative inline edge labeling was unavailable without a Clerk test session; handle/edge wiring, types, generated CSS, helper defaults, and the production build were verified. Feature 16 leaves controls, persistence, `ACCESS_CHANGED` handling, and AI behavior for future work.
 - Review fix: each edge label now renders as a focusable native button, including empty labels, that starts inline editing with `Enter` or `Space` while retaining double-click editing; empty labels stay visually hidden until keyboard focus. Verification passed: TypeScript and scoped ESLint.
+- Feature 17 added `components/editor/canvas/canvas-controls.tsx` and `hooks/useKeyboardShortcuts.ts`; modified `components/editor/canvas/canvas.tsx` and `templates/context/progress-tracker.md`. No new dependencies or generated `components/ui/*` changes were made.
+- Feature 17 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on the changed TypeScript files, and `npm run build` (compiled in 35.2s; TypeScript 16.8s; 11 static pages; all routes registered).
+- Feature 18 added `components/editor/starter-templates.ts` and `components/editor/starter-templates-model.tsx`; modified `templates/context/progress-tracker.md`. No new dependencies, generated `components/ui/*` changes, or canvas/editor wiring were added.
+- Feature 18 verification passed: `node node_modules/typescript/bin/tsc --noEmit --incremental false`, scoped ESLint on both new TypeScript files, and `npm run build` (compiled in 23.9s; TypeScript 8.9s; 11 static pages; all routes registered).
+- Feature 18 template invariant smoke test passed via a temporary `tsx` script (removed afterward): 3 templates (`microservices`, `ci-cd-pipeline`, `event-driven-system`), 22 globally unique node IDs, 21 unique edges, all edge endpoints/handles valid, node dimensions matching `SHAPE_DEFINITIONS`, palette color/text fields matching `getNodeColorPair()`, and template edges retaining default stroke and arrow-marker options.
+- Feature 18 browser harness verification passed by bundling the modal with esbuild and exercising it in headless Chrome at 1200×900 (scratch harness removed): dialog opened with 3 cards, 3 import buttons, and 3 SVG previews; previews had `240×160` viewBoxes with node/edge counts 7/7, 7/6, and 8/8 and all geometry inside the viewport (x=14, width=212); the scroll container computed `overflow-y: auto` with `scrollHeight 741 > clientHeight 540`; clicking **Import CI/CD Pipeline template** invoked `onImport` with the `ci-cd-pipeline` template (7 nodes, 6 edges), closed and unmounted the dialog, and reopening restored all 3 cards. Built CSS includes `max-h-[60vh]`, `sm:max-w-3xl`, and `sm:grid-cols-2`. Screenshot inspection confirmed the dark card grid, previews, descriptions, and import actions render correctly.
+- Feature 18 leaves the dialog entry point, template import write/collision handling, persistence, `ACCESS_CHANGED` handling, and AI behavior for future work; the missing import semantics are recorded as an open question.

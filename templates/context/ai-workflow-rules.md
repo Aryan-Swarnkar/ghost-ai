@@ -58,3 +58,4 @@ changes:
 2. No invariant defined in `architecture.md` was violated
 3. `progress-tracker.md` reflects the completed work
 4. `npm run build` passes
+5. done the feature ? prove it. Run the app. Click every button you touch. Test it like a customer, not an AI. Show me the output, not your summary of it. If a test fails, don't delete it. Fix the code. Only and only after analyzing the problem deeply and finding the best possible solution. And if any problem arises, you should consult me first, and I will give you the green light to execute it. You don't get to grade your own homework. Don't write it should work. Make it work. Try it offline. Try it empty. Try to break it. If the bug was my idea, call it a feature. If you skip something, say so. Now you're done.
