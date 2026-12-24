@@ -26,7 +26,7 @@ export function CanvasControls({
     <div
       role="toolbar"
       aria-label="Canvas controls"
-      className="absolute bottom-6 left-6 z-20 flex items-center gap-1 rounded-full border border-line bg-surface/95 p-1.5 shadow-lg backdrop-blur"
+      className="absolute bottom-20 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-line bg-surface/95 p-1.5 shadow-lg backdrop-blur md:bottom-6 md:left-6 md:translate-x-0"
     >
       <div
         role="group"

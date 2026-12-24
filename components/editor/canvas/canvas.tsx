@@ -23,6 +23,7 @@ import {
   useRef,
   type DragEvent,
   type MouseEvent,
+  type PointerEvent,
 } from "react"
 
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
@@ -78,6 +79,7 @@ function CanvasFlow() {
     })
   const { screenToFlowPosition } = useReactFlow()
   const wrapperRef = useRef<HTMLDivElement>(null)
+  const lastCursorRef = useRef<XYPosition | null>(null)
   const updateMyPresence = useUpdateMyPresence()
   const undo = useUndo()
   const redo = useRedo()
@@ -185,19 +187,43 @@ function CanvasFlow() {
     [addShapeNode, screenToFlowPosition]
   )
 
-  const handleMouseMove = useCallback(
-    (event: MouseEvent<HTMLDivElement>) => {
-      const cursor = screenToFlowPosition({
-        x: event.clientX,
-        y: event.clientY,
-      })
+  const publishCursor = useCallback(
+    (clientX: number, clientY: number) => {
+      const cursor = screenToFlowPosition({ x: clientX, y: clientY })
+      const previousCursor = lastCursorRef.current
 
+      if (
+        previousCursor &&
+        previousCursor.x === cursor.x &&
+        previousCursor.y === cursor.y
+      ) {
+        return
+      }
+
+      lastCursorRef.current = cursor
       updateMyPresence({ cursor })
     },
     [screenToFlowPosition, updateMyPresence]
   )
 
+  const handleMouseMove = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      publishCursor(event.clientX, event.clientY)
+    },
+    [publishCursor]
+  )
+
+  // React Flow's drag/pan window handlers stop mousemove propagation, so
+  // pointermove keeps cursor presence live without being blocked.
+  const handlePointerMove = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      publishCursor(event.clientX, event.clientY)
+    },
+    [publishCursor]
+  )
+
   const handleMouseLeave = useCallback(() => {
+    lastCursorRef.current = null
     updateMyPresence({ cursor: null })
   }, [updateMyPresence])
 
@@ -217,6 +243,7 @@ function CanvasFlow() {
         onDelete={onDelete}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
+        onPointerMove={handlePointerMove}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         defaultEdgeOptions={DEFAULT_CANVAS_EDGE_OPTIONS}

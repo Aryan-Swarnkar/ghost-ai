@@ -26,7 +26,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
     tagName === "TEXTAREA" ||
     tagName === "SELECT" ||
     target.closest(
-      '[contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"]'
+      '[contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"], .nokey'
     ) !== null
   )
 }
