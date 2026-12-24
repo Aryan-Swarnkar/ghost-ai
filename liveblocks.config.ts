@@ -4,9 +4,9 @@ declare global {
   interface Liveblocks {
     // Each user's Presence, for useMyPresence, useOthers, etc.
     Presence: {
-      // Real-time cursor coordinates in the canvas viewport.
+      // Real-time cursor coordinates in React Flow canvas space.
       cursor: { x: number; y: number } | null
-      isThinking: boolean
+      thinking: boolean
     }
 
     // Custom user info set when authenticating with a secret key

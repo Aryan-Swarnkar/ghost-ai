@@ -49,7 +49,7 @@ export function CanvasRoom({ projectId, roomId }: CanvasRoomProps) {
     <LiveblocksProvider authEndpoint={authEndpoint}>
       <RoomProvider
         id={roomId}
-        initialPresence={{ cursor: null, isThinking: false }}
+        initialPresence={{ cursor: null, thinking: false }}
       >
         <CanvasErrorBoundary fallback={<CanvasErrorFallback />}>
           {connectionError ? (

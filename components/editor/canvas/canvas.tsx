@@ -5,6 +5,7 @@ import {
   useCanUndo,
   useRedo,
   useUndo,
+  useUpdateMyPresence,
 } from "@liveblocks/react"
 import { useLiveblocksFlow } from "@liveblocks/react-flow"
 import {
@@ -14,9 +15,15 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  type Connection,
   type XYPosition,
 } from "@xyflow/react"
-import { useCallback, useRef, type DragEvent } from "react"
+import {
+  useCallback,
+  useRef,
+  type DragEvent,
+  type MouseEvent,
+} from "react"
 
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 
@@ -40,8 +47,10 @@ import type {
 } from "@/types/canvas"
 
 import { CanvasControls } from "./canvas-controls"
+import { CanvasCursors } from "./canvas-cursors"
 import { CanvasEdgeView } from "./canvas-edge"
 import { CanvasNodeView } from "./canvas-node"
+import { CanvasParticipants } from "./canvas-participants"
 import { ShapePanel } from "./shape-panel"
 
 const nodeTypes = {
@@ -69,12 +78,32 @@ function CanvasFlow() {
     })
   const { screenToFlowPosition } = useReactFlow()
   const wrapperRef = useRef<HTMLDivElement>(null)
+  const updateMyPresence = useUpdateMyPresence()
   const undo = useUndo()
   const redo = useRedo()
   const canUndo = useCanUndo()
   const canRedo = useCanRedo()
 
   useKeyboardShortcuts({ undo, redo })
+
+  const handleConnect = useCallback(
+    (connection: Connection) => {
+      const isDuplicate = edges.some(
+        (edge) =>
+          edge.source === connection.source &&
+          edge.target === connection.target &&
+          (edge.sourceHandle ?? null) === (connection.sourceHandle ?? null) &&
+          (edge.targetHandle ?? null) === (connection.targetHandle ?? null)
+      )
+
+      if (isDuplicate) {
+        return
+      }
+
+      onConnect(connection)
+    },
+    [edges, onConnect]
+  )
 
   const addShapeNode = useCallback(
     (
@@ -156,6 +185,22 @@ function CanvasFlow() {
     [addShapeNode, screenToFlowPosition]
   )
 
+  const handleMouseMove = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const cursor = screenToFlowPosition({
+        x: event.clientX,
+        y: event.clientY,
+      })
+
+      updateMyPresence({ cursor })
+    },
+    [screenToFlowPosition, updateMyPresence]
+  )
+
+  const handleMouseLeave = useCallback(() => {
+    updateMyPresence({ cursor: null })
+  }, [updateMyPresence])
+
   return (
     <div
       ref={wrapperRef}
@@ -168,8 +213,10 @@ function CanvasFlow() {
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        onConnect={onConnect}
+        onConnect={handleConnect}
         onDelete={onDelete}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         defaultEdgeOptions={DEFAULT_CANVAS_EDGE_OPTIONS}
@@ -185,6 +232,7 @@ function CanvasFlow() {
           bgColor="var(--bg-base)"
         />
       </ReactFlow>
+      <CanvasCursors />
       <ShapePanel onInsertShape={handleInsertShape} />
       <CanvasControls
         canUndo={canUndo}
@@ -192,6 +240,7 @@ function CanvasFlow() {
         onUndo={undo}
         onRedo={redo}
       />
+      <CanvasParticipants />
     </div>
   )
 }
