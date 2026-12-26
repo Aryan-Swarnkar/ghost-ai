@@ -104,7 +104,11 @@ export async function PUT(request: Request, { params }: CanvasRouteContext) {
     const result = await saveProjectCanvas(projectID, snapshot)
 
     if (!result.ok) {
-      return jsonError(404, "Project not found")
+      if (result.reason === "not_found") {
+        return jsonError(404, "Project not found")
+      }
+
+      return jsonError(409, "Canvas changed while saving. Try again.")
     }
 
     return Response.json(

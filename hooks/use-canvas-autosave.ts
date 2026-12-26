@@ -304,6 +304,7 @@ function createCanvasAutosaveController() {
             return
           }
 
+          savedKey = null
           abortController = null
           inFlightKey = null
           clearTimer()
@@ -326,6 +327,13 @@ function createCanvasAutosaveController() {
           inFlightKey = null
           clearTimer()
           pending = null
+
+          // A 5xx response may follow a committed blob write (for example, the
+          // database update or response can fail after the upload succeeded).
+          if (response.status >= 500) {
+            savedKey = null
+          }
+
           updateStatus("error", getSaveErrorMessage(response.status))
           return
         }
@@ -557,6 +565,10 @@ function getSaveErrorMessage(status: number): string {
 
   if (status === 413) {
     return "This canvas is too large to save."
+  }
+
+  if (status === 409) {
+    return "This canvas changed while saving. Try again to save your latest changes."
   }
 
   return DEFAULT_SAVE_ERROR

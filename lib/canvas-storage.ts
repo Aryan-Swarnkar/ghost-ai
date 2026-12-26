@@ -1,4 +1,14 @@
-import { BlobNotFoundError, del, get, put } from "@vercel/blob"
+import {
+  BlobError,
+  BlobNotFoundError,
+  BlobPreconditionFailedError,
+  del,
+  get,
+  head,
+  put,
+  type PutBlobResult,
+} from "@vercel/blob"
+import { createHash } from "node:crypto"
 import { eq } from "drizzle-orm"
 
 import { projects } from "@/db/schema"
@@ -12,17 +22,27 @@ import { db } from "@/lib/db"
 
 const BLOB_ACCESS = "private" as const
 const BLOB_REQUEST_TIMEOUT_MS = 20_000
+// Mirrors MAXIMUM_PATHNAME_LENGTH from @vercel/blob (not exported in its types).
+const MAX_CANVAS_BLOB_PATHNAME_LENGTH = 950
 
 export type SaveProjectCanvasResult =
   | { ok: true; canvasJsonPath: string }
-  | { ok: false; reason: "not_found" }
+  | { ok: false; reason: "not_found" | "conflict" }
 
 export type LoadProjectCanvasResult =
   | { ok: true; snapshot: CanvasSnapshot | null }
   | { ok: false; reason: "not_found" | "blob_missing" | "blob_invalid" }
 
 export function getCanvasBlobPathname(projectId: string): string {
-  return `Canvas/${projectId}.json`
+  const directPathname = `Canvas/${projectId}.json`
+
+  if (directPathname.length <= MAX_CANVAS_BLOB_PATHNAME_LENGTH) {
+    return directPathname
+  }
+
+  const digest = createHash("sha256").update(projectId).digest("hex")
+
+  return `Canvas/by-id/${digest}.json`
 }
 
 export async function saveProjectCanvas(
@@ -36,13 +56,12 @@ export async function saveProjectCanvas(
     throw new Error("Canvas snapshot exceeds the maximum stored size")
   }
 
-  const blob = await put(getCanvasBlobPathname(projectId), serialized, {
-    access: BLOB_ACCESS,
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-    abortSignal: AbortSignal.timeout(BLOB_REQUEST_TIMEOUT_MS),
-  })
+  const pathname = getCanvasBlobPathname(projectId)
+  const blob = await writeCanvasBlob(pathname, serialized)
+
+  if (!blob) {
+    return { ok: false, reason: "conflict" }
+  }
 
   const [updated] = await db
     .update(projects)
@@ -127,6 +146,70 @@ export async function deleteProjectCanvasBlob(
   projectId: string
 ): Promise<void> {
   await deleteCanvasBlobByTarget(getCanvasBlobPathname(projectId))
+}
+
+async function writeCanvasBlob(
+  pathname: string,
+  body: string
+): Promise<PutBlobResult | null> {
+  let etag: string | null = null
+
+  try {
+    const metadata = await head(pathname, {
+      abortSignal: AbortSignal.timeout(BLOB_REQUEST_TIMEOUT_MS),
+    })
+    etag = metadata.etag
+  } catch (error) {
+    if (!(error instanceof BlobNotFoundError)) {
+      throw error
+    }
+  }
+
+  try {
+    return await put(pathname, body, {
+      access: BLOB_ACCESS,
+      addRandomSuffix: false,
+      allowOverwrite: etag !== null,
+      ...(etag === null ? {} : { ifMatch: etag }),
+      contentType: "application/json",
+      abortSignal: AbortSignal.timeout(BLOB_REQUEST_TIMEOUT_MS),
+    })
+  } catch (error) {
+    if (etag !== null) {
+      if (error instanceof BlobPreconditionFailedError) {
+        return null
+      }
+
+      throw error
+    }
+
+    if (error instanceof BlobPreconditionFailedError) {
+      return null
+    }
+
+    // Creating without overwrite can race another writer. Confirm the blob now
+    // exists before translating a generic SDK error into a retryable conflict.
+    if (error instanceof BlobError && (await canvasBlobExists(pathname))) {
+      return null
+    }
+
+    throw error
+  }
+}
+
+async function canvasBlobExists(pathname: string): Promise<boolean> {
+  try {
+    await head(pathname, {
+      abortSignal: AbortSignal.timeout(BLOB_REQUEST_TIMEOUT_MS),
+    })
+    return true
+  } catch (error) {
+    if (error instanceof BlobNotFoundError) {
+      return false
+    }
+
+    throw error
+  }
 }
 
 async function deleteCanvasBlobByTarget(target: string): Promise<void> {

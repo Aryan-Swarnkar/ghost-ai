@@ -7,7 +7,7 @@ import {
   type LsonObject,
   type SyncConfig,
 } from "@liveblocks/core"
-import { useHistory, useMutation } from "@liveblocks/react"
+import { useHistory, useMutation, useRoom } from "@liveblocks/react"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import {
@@ -94,6 +94,7 @@ export function useCanvasLoader({
   const nodesRef = useRef(nodes)
   const edgesRef = useRef(edges)
   const history = useHistory()
+  const room = useRoom()
 
   useEffect(() => {
     nodesRef.current = nodes
@@ -104,18 +105,52 @@ export function useCanvasLoader({
     ({ storage }, snapshot: CanvasSnapshot): "seeded" | "occupied" => {
       const root = storage as unknown as FlowStorage
       const existingFlow = root.get(FLOW_STORAGE_KEY)
+      const flowElements = canvasSnapshotToFlow(snapshot)
 
       if (existingFlow instanceof LiveObject) {
         const flow = existingFlow as unknown as LiveFlow
         const existingNodes = flow.get("nodes")
         const existingEdges = flow.get("edges")
 
+        if (
+          !(existingNodes instanceof LiveMap) ||
+          !(existingEdges instanceof LiveMap)
+        ) {
+          return "occupied"
+        }
+
         if (existingNodes.size > 0 || existingEdges.size > 0) {
           return "occupied"
         }
-      }
 
-      const flowElements = canvasSnapshotToFlow(snapshot)
+        // Mutate the existing maps so concurrent remote additions to the same
+        // LiveMap merge instead of being replaced with a new flow object.
+        for (const node of flowElements.nodes) {
+          if (!existingNodes.has(node.id)) {
+            existingNodes.set(
+              node.id,
+              LiveObject.from(
+                node as unknown as JsonObject,
+                NODE_SYNC_CONFIG
+              )
+            )
+          }
+        }
+
+        for (const edge of flowElements.edges) {
+          if (!existingEdges.has(edge.id)) {
+            existingEdges.set(
+              edge.id,
+              LiveObject.from(
+                edge as unknown as JsonObject,
+                EDGE_SYNC_CONFIG
+              )
+            )
+          }
+        }
+
+        return "seeded"
+      }
 
       const liveNodes = new LiveMap<string, LiveObject<LsonObject>>(
         flowElements.nodes.map((node) => [
@@ -177,6 +212,38 @@ export function useCanvasLoader({
 
     commit(createLoaderState({ projectId, attempt }))
 
+    let roomChanged = false
+    const root = room.getStorageOrNull()
+
+    if (root === null) {
+      roomChanged = true
+    }
+
+    const unsubscribe =
+      root === null
+        ? null
+        : room.subscribe(
+            root,
+            () => {
+              roomChanged = true
+            },
+            { isDeep: true }
+          )
+
+    function hasRoomElements(): boolean {
+      return nodesRef.current.length > 0 || edgesRef.current.length > 0
+    }
+
+    function commitReadyWithoutRestore() {
+      commit(
+        createLoaderState({
+          projectId,
+          attempt,
+          status: "ready",
+        })
+      )
+    }
+
     async function loadSavedCanvas() {
       try {
         const response = await fetch(
@@ -216,14 +283,18 @@ export function useCanvasLoader({
         const rawSnapshot = payload.snapshot
 
         if (rawSnapshot === null) {
-          commit(
-            createLoaderState({
-              projectId,
-              attempt,
-              status: "ready",
-              baselineKey: EMPTY_CANVAS_KEY,
-            })
-          )
+          if (roomChanged || hasRoomElements()) {
+            commitReadyWithoutRestore()
+          } else {
+            commit(
+              createLoaderState({
+                projectId,
+                attempt,
+                status: "ready",
+                baselineKey: EMPTY_CANVAS_KEY,
+              })
+            )
+          }
           return
         }
 
@@ -234,18 +305,30 @@ export function useCanvasLoader({
         }
 
         if (isCanvasSnapshotEmpty(snapshot)) {
-          commit(
-            createLoaderState({
-              projectId,
-              attempt,
-              status: "ready",
-              baselineKey: getCanvasSnapshotKey(snapshot),
-            })
-          )
+          if (roomChanged || hasRoomElements()) {
+            commitReadyWithoutRestore()
+          } else {
+            commit(
+              createLoaderState({
+                projectId,
+                attempt,
+                status: "ready",
+                baselineKey: getCanvasSnapshotKey(snapshot),
+              })
+            )
+          }
           return
         }
 
         if (cancelled) {
+          return
+        }
+
+        if (roomChanged || hasRoomElements()) {
+          // Another client touched the room while the snapshot was loading.
+          // Keep the live room and let autosave persist it with an unknown
+          // baseline instead of restoring stale saved content.
+          commitReadyWithoutRestore()
           return
         }
 
@@ -268,13 +351,7 @@ export function useCanvasLoader({
         } else {
           // Another client populated the room while the save was loading.
           // Keep their live content and let autosave persist the current room.
-          commit(
-            createLoaderState({
-              projectId,
-              attempt,
-              status: "ready",
-            })
-          )
+          commitReadyWithoutRestore()
         }
       } catch (error) {
         if (cancelled || isAbortError(error)) {
@@ -300,8 +377,9 @@ export function useCanvasLoader({
     return () => {
       cancelled = true
       controller.abort()
+      unsubscribe?.()
     }
-  }, [attempt, history, projectId, seedCanvas])
+  }, [attempt, history, projectId, room, seedCanvas])
 
   const retry = useCallback(() => {
     setAttempt((value) => value + 1)

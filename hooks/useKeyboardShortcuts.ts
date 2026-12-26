@@ -50,9 +50,7 @@ export function useKeyboardShortcuts({
       const modifier = event.metaKey || event.ctrlKey
 
       if (modifier && !event.altKey) {
-        const key = event.key.toLowerCase()
-
-        if (key === "z") {
+        if (matchesLetterShortcut(event, "z")) {
           event.preventDefault()
           if (event.shiftKey) {
             redo()
@@ -62,7 +60,7 @@ export function useKeyboardShortcuts({
           return
         }
 
-        if (key === "y") {
+        if (matchesLetterShortcut(event, "y")) {
           event.preventDefault()
           redo()
           return
@@ -91,4 +89,21 @@ export function useKeyboardShortcuts({
       window.removeEventListener("keydown", handleKeyDown)
     }
   }, [redo, undo, zoomIn, zoomOut])
+}
+
+function matchesLetterShortcut(
+  event: KeyboardEvent,
+  letter: "y" | "z"
+): boolean {
+  if (event.key.toLowerCase() === letter) {
+    return true
+  }
+
+  // Keep non-Latin layouts working by falling back to the physical key only
+  // when the reported key is not a Latin letter.
+  if (/^[a-z]$/i.test(event.key)) {
+    return false
+  }
+
+  return event.code === `Key${letter.toUpperCase()}`
 }
