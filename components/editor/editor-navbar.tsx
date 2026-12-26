@@ -2,19 +2,25 @@
 
 import { UserButton } from "@clerk/nextjs"
 import {
+  AlertCircle,
+  Check,
+  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
+  Save,
   Share2,
 } from "lucide-react"
 
+import { useCanvasSaveStatus } from "@/components/editor/canvas/canvas-save-status"
 import { Button } from "@/components/ui/button"
 
 export interface EditorNavbarProps {
   isSidebarOpen: boolean
   onToggleSidebar: () => void
   projectName?: string
+  hasActiveProject?: boolean
   isShareOpen?: boolean
   onOpenShare?: () => void
   isAiSidebarOpen?: boolean
@@ -25,6 +31,7 @@ export function EditorNavbar({
   isSidebarOpen,
   onToggleSidebar,
   projectName,
+  hasActiveProject = false,
   isShareOpen = false,
   onOpenShare,
   isAiSidebarOpen = false,
@@ -64,6 +71,7 @@ export function EditorNavbar({
       </div>
 
       <div className="flex items-center justify-end gap-1.5">
+        {hasActiveProject ? <CanvasSaveButton /> : null}
         {onOpenShare ? (
           <Button
             type="button"
@@ -101,5 +109,59 @@ export function EditorNavbar({
         <UserButton />
       </div>
     </header>
+  )
+}
+
+function CanvasSaveButton() {
+  const { status, error, canSave, saveNow } = useCanvasSaveStatus()
+  const isSaving = status === "saving"
+  const isError = status === "error"
+  const label = isSaving
+    ? "Saving..."
+    : status === "saved"
+      ? "Saved"
+      : isError
+        ? "Retry"
+        : "Save"
+  const announcement = isSaving
+    ? "Saving canvas changes."
+    : status === "saved"
+      ? "Canvas saved."
+      : isError
+        ? `Canvas save failed. ${error ?? "Try again."}`
+        : ""
+  const disabled = !canSave || isSaving
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={disabled}
+        onClick={saveNow}
+        title={isError ? (error ?? "Saving failed. Try again.") : undefined}
+        aria-label={isError ? "Retry saving canvas" : undefined}
+        className={
+          isError
+            ? "border-error/50 text-error hover:border-error/70 hover:text-error"
+            : undefined
+        }
+      >
+        {isSaving ? (
+          <Loader2 className="animate-spin" aria-hidden />
+        ) : status === "saved" ? (
+          <Check className="text-success" aria-hidden />
+        ) : isError ? (
+          <AlertCircle aria-hidden />
+        ) : (
+          <Save aria-hidden />
+        )}
+        <span>{label}</span>
+      </Button>
+      <span role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
+    </>
   )
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
+import { CanvasSaveStatusProvider } from "@/components/editor/canvas/canvas-save-status"
 import { AiSidebar } from "@/components/editor/ai-sidebar"
 import { EditorHome } from "@/components/editor/editor-home"
 import { EditorNavbar } from "@/components/editor/editor-navbar"
@@ -82,44 +83,47 @@ export function EditorShell({
   }
 
   return (
-    <div className="min-h-svh bg-page">
-      <ShareDialogHost
-        key={activeProject?.id ?? "no-active-project"}
-        projectId={activeProject?.id ?? null}
-        projectName={activeProject?.name ?? ""}
-        canManageAccess={canManageSharing}
-      >
-        {(shareDialog) => (
-          <EditorNavbar
-            isSidebarOpen={isSidebarOpen}
-            onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
-            projectName={activeProject?.name}
-            isShareOpen={shareDialog.isOpen}
-            onOpenShare={activeProject ? shareDialog.openDialog : undefined}
-            isAiSidebarOpen={isAiSidebarOpen}
-            onToggleAiSidebar={activeProject ? toggleAiSidebar : undefined}
-          />
+    <CanvasSaveStatusProvider projectId={activeProject?.id ?? null}>
+      <div className="min-h-svh bg-page">
+        <ShareDialogHost
+          key={activeProject?.id ?? "no-active-project"}
+          projectId={activeProject?.id ?? null}
+          projectName={activeProject?.name ?? ""}
+          canManageAccess={canManageSharing}
+        >
+          {(shareDialog) => (
+            <EditorNavbar
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={() => setIsSidebarOpen((open) => !open)}
+              projectName={activeProject?.name}
+              hasActiveProject={activeProject !== null}
+              isShareOpen={shareDialog.isOpen}
+              onOpenShare={activeProject ? shareDialog.openDialog : undefined}
+              isAiSidebarOpen={isAiSidebarOpen}
+              onToggleAiSidebar={activeProject ? toggleAiSidebar : undefined}
+            />
+          )}
+        </ShareDialogHost>
+        <ProjectSidebar
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
+          ownedProjects={ownedProjects}
+          sharedProjects={sharedProjects}
+          activeProjectId={activeProject?.id ?? null}
+          onCreateProject={projectActions.openCreate}
+          onRenameProject={projectActions.openRename}
+          onDeleteProject={projectActions.openDelete}
+        />
+        {activeProject ? (
+          <>
+            <EditorWorkspace project={activeProject} />
+            <AiSidebar isOpen={isAiSidebarOpen} onClose={closeAiSidebar} />
+          </>
+        ) : (
+          <EditorHome onCreateProject={projectActions.openCreate} />
         )}
-      </ShareDialogHost>
-      <ProjectSidebar
-        isOpen={isSidebarOpen}
-        onClose={() => setIsSidebarOpen(false)}
-        ownedProjects={ownedProjects}
-        sharedProjects={sharedProjects}
-        activeProjectId={activeProject?.id ?? null}
-        onCreateProject={projectActions.openCreate}
-        onRenameProject={projectActions.openRename}
-        onDeleteProject={projectActions.openDelete}
-      />
-      {activeProject ? (
-        <>
-          <EditorWorkspace project={activeProject} />
-          <AiSidebar isOpen={isAiSidebarOpen} onClose={closeAiSidebar} />
-        </>
-      ) : (
-        <EditorHome onCreateProject={projectActions.openCreate} />
-      )}
-      <ProjectDialogs actions={projectActions} />
-    </div>
+        <ProjectDialogs actions={projectActions} />
+      </div>
+    </CanvasSaveStatusProvider>
   )
 }

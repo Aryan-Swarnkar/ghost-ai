@@ -20,6 +20,7 @@ import {
 } from "@xyflow/react"
 import {
   useCallback,
+  useEffect,
   useRef,
   type DragEvent,
   type MouseEvent,
@@ -27,6 +28,8 @@ import {
 } from "react"
 
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
+import { useCanvasAutosave } from "@/hooks/use-canvas-autosave"
+import { useCanvasLoader } from "@/hooks/use-canvas-loader"
 
 import {
   DEFAULT_NODE_COLOR,
@@ -50,8 +53,13 @@ import type {
 import { CanvasControls } from "./canvas-controls"
 import { CanvasCursors } from "./canvas-cursors"
 import { CanvasEdgeView } from "./canvas-edge"
+import {
+  CanvasLoadErrorOverlay,
+  CanvasLoadingOverlay,
+} from "./canvas-load-overlay"
 import { CanvasNodeView } from "./canvas-node"
 import { CanvasParticipants } from "./canvas-participants"
+import { useCanvasSaveReporter } from "./canvas-save-status"
 import { ShapePanel } from "./shape-panel"
 
 const nodeTypes = {
@@ -62,21 +70,70 @@ const edgeTypes = {
   canvasEdge: CanvasEdgeView,
 }
 
-export function Canvas() {
+export function Canvas({ projectId }: { projectId: string }) {
   return (
     <ReactFlowProvider>
-      <CanvasFlow />
+      <CanvasFlow projectId={projectId} />
     </ReactFlowProvider>
   )
 }
 
-function CanvasFlow() {
+function CanvasFlow({ projectId }: { projectId: string }) {
   const { nodes, edges, onNodesChange, onEdgesChange, onConnect, onDelete } =
     useLiveblocksFlow<CanvasNode, CanvasEdge>({
       suspense: true,
       nodes: { initial: [] },
       edges: { initial: [] },
     })
+  const loader = useCanvasLoader({ projectId, nodes, edges })
+  const autosave = useCanvasAutosave({
+    projectId,
+    nodes,
+    edges,
+    baselineKey: loader.baselineKey,
+    enabled: loader.status === "ready",
+  })
+  const isRestoring =
+    loader.status === "ready" && autosave.isRestoring
+  const { registerSaveNow, report } = useCanvasSaveReporter()
+
+  useEffect(() => {
+    registerSaveNow(projectId, autosave.saveNow)
+
+    return () => {
+      registerSaveNow(projectId, null)
+    }
+  }, [projectId, registerSaveNow, autosave.saveNow])
+
+  useEffect(() => {
+    if (loader.status === "loading" || isRestoring) {
+      report(projectId, { status: "loading", error: null, canSave: false })
+      return
+    }
+
+    if (loader.status === "error") {
+      report(projectId, {
+        status: "unavailable",
+        error: null,
+        canSave: false,
+      })
+      return
+    }
+
+    report(projectId, {
+      status: autosave.status,
+      error: autosave.error,
+      canSave: true,
+    })
+  }, [
+    projectId,
+    loader.status,
+    isRestoring,
+    autosave.status,
+    autosave.error,
+    report,
+  ])
+
   const { screenToFlowPosition } = useReactFlow()
   const wrapperRef = useRef<HTMLDivElement>(null)
   const lastCursorRef = useRef<XYPosition | null>(null)
@@ -268,6 +325,20 @@ function CanvasFlow() {
         onRedo={redo}
       />
       <CanvasParticipants />
+      {loader.status === "loading" || isRestoring ? (
+        <CanvasLoadingOverlay
+          label={
+            isRestoring
+              ? "Restoring saved canvas..."
+              : "Loading canvas..."
+          }
+        />
+      ) : loader.status === "error" ? (
+        <CanvasLoadErrorOverlay
+          message={loader.error}
+          onRetry={loader.retry}
+        />
+      ) : null}
     </div>
   )
 }

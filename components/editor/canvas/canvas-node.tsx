@@ -24,6 +24,7 @@ import {
   getNodeTextColor,
   resolveNodeColorPair,
 } from "@/lib/canvas-colors"
+import { cn } from "@/lib/utils"
 import type { CanvasNode, NodeColorId } from "@/types/canvas"
 
 import { NodeColorToolbar } from "./node-color-toolbar"
@@ -252,7 +253,12 @@ export function CanvasNodeView({ id, data, selected }: NodeProps<CanvasNode>) {
           type="source"
           position={handle.position}
           style={CONNECTION_HANDLE_STYLE}
-          className="opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100"
+          className={cn(
+            "transition-opacity duration-150",
+            selected
+              ? "opacity-100"
+              : "[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+          )}
         />
       ))}
     </div>

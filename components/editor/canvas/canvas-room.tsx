@@ -58,7 +58,7 @@ export function CanvasRoom({ projectId, roomId }: CanvasRoomProps) {
             <>
               <RoomErrorWatcher onError={setConnectionError} />
               <ClientSideSuspense fallback={<CanvasLoading />}>
-                <Canvas />
+                <Canvas projectId={projectId} />
               </ClientSideSuspense>
             </>
           )}

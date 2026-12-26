@@ -10,6 +10,7 @@ import {
 } from "drizzle-orm"
 
 import { deletedProjects, type DeletedProject } from "@/db/schema"
+import { deleteProjectCanvasBlob } from "@/lib/canvas-storage"
 import { db } from "@/lib/db"
 import { getLiveblocksClient } from "@/lib/liveblocks"
 
@@ -113,7 +114,10 @@ async function claimDeletionJobs(
 
 async function executeDeletionJob(job: DeletionJob): Promise<void> {
   try {
-    await deleteRoomIfPresent(job.roomId)
+    await Promise.all([
+      deleteRoomIfPresent(job.roomId),
+      deleteProjectCanvasBlob(job.projectId),
+    ])
 
     const now = new Date()
 
@@ -194,7 +198,7 @@ async function executeDeletionJob(job: DeletionJob): Promise<void> {
       )
 
     console.error(
-      `Failed to clean up Liveblocks room for project ${job.projectId}`,
+      `Failed to clean up resources for project ${job.projectId}`,
       error
     )
   }

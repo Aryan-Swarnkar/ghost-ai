@@ -145,6 +145,7 @@ export function CanvasEdgeView({
   return (
     <>
       <g
+        className="nopan"
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onDoubleClick={handleStartEditing}

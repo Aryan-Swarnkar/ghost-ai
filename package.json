@@ -20,6 +20,7 @@
     "@liveblocks/react": "^3.25.2",
     "@liveblocks/react-flow": "^3.25.2",
     "@liveblocks/react-ui": "^3.25.2",
+    "@vercel/blob": "^3.0.1",
     "@xyflow/react": "^12.12.1",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

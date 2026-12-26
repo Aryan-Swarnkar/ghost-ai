@@ -120,39 +120,44 @@ export function AiArchitectTab() {
   return (
     <>
       <ScrollArea ref={scrollAreaRef} className="min-h-0 flex-1">
-        {messages.length === 0 ? (
-          <div className="flex min-h-full flex-col items-center justify-center gap-4 px-5 py-8 text-center">
-            <div className="flex size-11 items-center justify-center rounded-xl bg-ai/10 text-ai-text">
-              <Bot className="size-5" aria-hidden />
+        <div className="flex min-h-full flex-col">
+          {messages.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-4 px-5 py-8 text-center">
+              <div className="flex size-11 items-center justify-center rounded-xl bg-ai/10 text-ai-text">
+                <Bot className="size-5" aria-hidden />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-copy">
+                  How can Ghost AI help?
+                </p>
+                <p className="text-xs leading-relaxed text-copy-muted">
+                  Describe your system and Ghost AI will help shape the
+                  architecture.
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                {STARTER_PROMPTS.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    onClick={() => applyStarterPrompt(prompt)}
+                    className="rounded-full bg-subtle px-3 py-1.5 text-xs font-medium text-ai-text transition-colors hover:bg-elevated focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    {prompt}
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-copy">
-                How can Ghost AI help?
-              </p>
-              <p className="text-xs leading-relaxed text-copy-muted">
-                Describe your system and Ghost AI will help shape the
-                architecture.
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-2">
-              {STARTER_PROMPTS.map((prompt) => (
-                <button
-                  key={prompt}
-                  type="button"
-                  onClick={() => applyStarterPrompt(prompt)}
-                  className="rounded-full bg-subtle px-3 py-1.5 text-xs font-medium text-ai-text transition-colors hover:bg-elevated focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  {prompt}
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : (
+          ) : null}
           <div
             role="log"
             aria-live="polite"
+            aria-atomic="false"
             aria-label="Chat messages"
-            className="flex flex-col gap-3 p-4"
+            className={cn(
+              "flex flex-col gap-3",
+              messages.length > 0 && "p-4"
+            )}
           >
             {messages.map((message) => (
               <div
@@ -175,7 +180,7 @@ export function AiArchitectTab() {
               </div>
             ))}
           </div>
-        )}
+        </div>
       </ScrollArea>
 
       <form

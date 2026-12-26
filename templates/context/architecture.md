@@ -25,12 +25,12 @@
 ## Storage Model
 
 - **Database**: metadata, ownership, relationships, and task run records.
-- **Vercel Blob**: Generated Artifacts Canvas snapshots at Canvas/{projectID}.json and specs at specs/{projectID}/{specID}.md
+- **Vercel Blob**: Private canvas snapshots at Canvas/{projectID}.json and generated specs at specs/{projectID}/{specID}.md.
 -  Project records, spec records, and task run records belong in PostgreSQL.
 -  PostgreSQL is authoritative for project identity, membership, and lifecycle. `projects.id` is the immutable public project identifier used in URLs, APIs, and foreign keys; `projects.room_id` is the immutable Liveblocks room identifier. New projects use a URL-safe slug plus a short random suffix for `id` (at most 128 characters, the Liveblocks room ID limit) and default `room_id` to a UUID. Legacy IDs longer than 128 characters keep their existing `id` so old URLs still resolve, but were assigned a UUID `room_id` during migration. Renaming changes neither identifier, and database triggers reject updates to either one.
--  Deleting a project is database-first: the project row is removed and a `deleted_projects` tombstone plus cleanup job is committed in the same transaction. The Liveblocks room is deleted after commit by the cleanup job, which is retried by the protected internal cleanup route. The tombstone permanently retires both the project ID and the room ID.
--  Canvas content and markdown output are stored in and retrieved from Vercel Blob.
--  The blob URL is stored in the database (canvasJsonPath, filePath) as the reference to the artifact.
+-  Deleting a project is database-first: the project row is removed and a `deleted_projects` tombstone plus cleanup job is committed in the same transaction. After commit the cleanup job deletes the Liveblocks room and the project's canvas blob; the tombstone permanently retires both the project ID and the room ID. The protected internal cleanup route retries failed cleanup.
+-  Canvas content and markdown output are stored in and retrieved from Vercel Blob. The blob URL is stored in the database (`canvasJsonPath`, `filePath`) as the reference to the artifact.
+-  Canvas snapshots are validated, deterministic JSON (`version: 1`, durable node/edge fields only, with selection and drag/measure local state stripped and palette colors canonicalized from `colorId`). `GET /api/projects/[projectID]/canvas` loads the saved snapshot for the editor, and `PUT /api/projects/[projectID]/canvas` overwrites `Canvas/{projectID}.json` and records its URL on the project. Loading only restores a saved snapshot when the Liveblocks room has no nodes or edges; an occupied room remains authoritative and is persisted by the debounced autosave hook. Requests must be authenticated project owners or collaborators, and bodies are byte-limited (snapshots up to 512 KiB).
 
 ## Auth and Collaboration Model
 

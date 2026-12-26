@@ -85,7 +85,7 @@ export async function DELETE(
       try {
         await attemptProjectDeletion(projectID)
       } catch (error) {
-        console.error("Failed to start Liveblocks room cleanup", error)
+        console.error("Failed to start project cleanup", error)
       }
     })
 
