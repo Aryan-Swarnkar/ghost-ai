@@ -328,9 +328,11 @@ function createCanvasAutosaveController() {
           clearTimer()
           pending = null
 
-          // A 5xx response may follow a committed blob write (for example, the
-          // database update or response can fail after the upload succeeded).
-          if (response.status >= 500) {
+          // A 5xx response may follow a committed blob write, and a 409
+          // conflict means the server's saved snapshot no longer matches the
+          // baseline this client trusted. Clear savedKey so the next save
+          // persists the current canvas instead.
+          if (response.status === 409 || response.status >= 500) {
             savedKey = null
           }
 

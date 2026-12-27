@@ -205,7 +205,7 @@ export function AiArchitectTab() {
             type="submit"
             disabled={!draft.trim()}
             aria-label="Send message"
-            className="h-9 shrink-0 bg-brand px-3 text-white hover:bg-brand/90"
+            className="h-9 shrink-0 bg-brand px-3 text-page hover:bg-brand/90"
           >
             <SendHorizontal aria-hidden />
             <span>Send</span>

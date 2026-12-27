@@ -17,7 +17,7 @@ export function AiSpecsTab() {
       <Button
         type="button"
         onClick={revealDemoSpec}
-        className="w-full bg-brand text-white hover:bg-brand/90"
+        className="w-full bg-brand text-page hover:bg-brand/90"
       >
         <Sparkles aria-hidden />
         Generated Spec

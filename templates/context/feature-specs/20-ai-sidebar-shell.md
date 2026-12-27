@@ -35,11 +35,11 @@ Use shared CN components where they fit, especially `Button` and `Textarea`
 - User messages should be right-aligned with `bg-brand-dim border-brand/50 border-2 text-copy`.
 - Assistant messages should be left-aligned with `bg-elevated border border-line text-ai-text`.
 - Input area with an auto-resizing text area, around 72px minimum height and 160px max height.
-- Send button should use `bg-brand text-white`.
+- Send button should use `bg-brand text-page`.
 - `Enter` submits `Shift+Enter` adds a new line.
 
 5. Build the spec step.
-- Show a `Generated Spec` button using `bg-brand text-white`.
+- Show a `Generated Spec` button using `bg-brand text-page`.
 - Show a demo spec card for now.
 - Style the card with `bg-elevated` and `border-line`.
 - Include a file spec icon, title, short snippet, and disable download action.
