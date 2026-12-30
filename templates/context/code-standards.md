@@ -53,7 +53,7 @@
 - `db/schema/` — Drizzle table definitions, relations, and inferred types.
 - `lib/` — Shared infrastructure: Drizzle client, Auth Helpers, utilities.
 - `drizzle/` — Generated SQL migrations; never edit by hand, regenerate with `db:generate`.
-- `trigger/` —  All durable background tasks and AI workflows.
+- `src/trigger/` — All durable background tasks and AI workflows.
 - `components/` —  UI composition only, no business logic.
 - `app/api/` —  Route handlers for auth, triggering, and persistence.
 -  Name files after the responsibility they contain, not the technology.

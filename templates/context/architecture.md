@@ -15,7 +15,7 @@
 ## System Boundaries
 
 - `app/api` —  Authenticated request handlers, input validation, ownership checks, task triggering, and persistence. `app/api/internal` holds secret-protected operational routes that are not part of the user-facing API.
-- `trigger` —  Long running background jobs, AI design generation and spec generation.
+- `src/trigger` — Long running background jobs, AI design generation and spec generation.
 - `lib` — Shared infrastructure, Drizzle client access control helpers and utilities.
 - `components` — UI composition: canvas surfaces, sidebar, dialogues, and interactive elements.
 - `db` — Drizzle table definitions and relations under `db/schema`; `lib/db.ts` owns the cached `pg` pool and Drizzle client.

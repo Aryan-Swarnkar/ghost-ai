@@ -20,6 +20,7 @@
     "@liveblocks/react": "^3.25.2",
     "@liveblocks/react-flow": "^3.25.2",
     "@liveblocks/react-ui": "^3.25.2",
+    "@trigger.dev/sdk": "4.9.10",
     "@vercel/blob": "^3.0.1",
     "@xyflow/react": "^12.12.1",
     "class-variance-authority": "^0.7.1",
@@ -36,6 +37,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@trigger.dev/build": "4.9.10",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
