@@ -12,6 +12,7 @@ import {
   createCanvasSnapshotFromFlow,
   createEmptyCanvasSnapshot,
   getCanvasSnapshotKey,
+  hasDanglingCanvasEdges,
   type CanvasSnapshot,
 } from "@/lib/canvas-snapshot"
 import type { CanvasEdge, CanvasNode } from "@/types/canvas"
@@ -81,10 +82,14 @@ export function useCanvasAutosave({
 
   const { snapshot, snapshotKey } = useMemo(() => {
     const nextSnapshot = createCanvasSnapshotFromFlow(nodes, edges)
+    const blockedSnapshot =
+      nextSnapshot === null || hasDanglingCanvasEdges(nodes, edges)
+        ? null
+        : nextSnapshot
 
     return {
-      snapshot: nextSnapshot,
-      snapshotKey: nextSnapshot ? getCanvasSnapshotKey(nextSnapshot) : null,
+      snapshot: blockedSnapshot,
+      snapshotKey: blockedSnapshot ? getCanvasSnapshotKey(blockedSnapshot) : null,
     }
   }, [nodes, edges])
 

@@ -140,6 +140,8 @@ export function createCanvasSnapshotFromFlow(
   nodes: readonly CanvasNode[],
   edges: readonly CanvasEdge[]
 ): CanvasSnapshot | null {
+  const nodeIds = new Set(nodes.map((node) => node.id))
+
   return parseCanvasSnapshot({
     version: CANVAS_SNAPSHOT_VERSION,
     nodes: nodes.map((node) => {
@@ -166,18 +168,33 @@ export function createCanvasSnapshotFromFlow(
           : undefined,
       }
     }),
-    edges: edges.map((edge) => ({
-      id: edge.id,
-      type: edge.type,
-      source: edge.source,
-      target: edge.target,
-      sourceHandle: edge.sourceHandle,
-      targetHandle: edge.targetHandle,
-      data: {
-        label: typeof edge.data?.label === "string" ? edge.data.label : "",
-      },
-    })),
+    edges: edges
+      .filter(
+        (edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target)
+      )
+      .map((edge) => ({
+        id: edge.id,
+        type: edge.type,
+        source: edge.source,
+        target: edge.target,
+        sourceHandle: edge.sourceHandle,
+        targetHandle: edge.targetHandle,
+        data: {
+          label: typeof edge.data?.label === "string" ? edge.data.label : "",
+        },
+      })),
   })
+}
+
+export function hasDanglingCanvasEdges(
+  nodes: readonly CanvasNode[],
+  edges: readonly CanvasEdge[]
+): boolean {
+  const nodeIds = new Set(nodes.map((node) => node.id))
+
+  return edges.some(
+    (edge) => !nodeIds.has(edge.source) || !nodeIds.has(edge.target)
+  )
 }
 
 export function canvasSnapshotToFlow(snapshot: CanvasSnapshot): {

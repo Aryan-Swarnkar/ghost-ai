@@ -22,7 +22,7 @@ Live run analysis needs the Trigger.dev MCP server (`npx trigger.dev@latest inst
 
 ## Key principles
 
-- **Waits > 5 seconds are free** — checkpointed, no compute charge.
+- **Checkpointed waits > 5 seconds are free** — waitpoints such as `wait.for()`, `wait.until()`, and `triggerAndWait()` pause without a compute charge; ordinary timers and polling loops still consume compute.
 - **Start small, scale up** — the default `small-1x` is right for most tasks; right-size down tasks stuck on `large-*` with short durations.
 - **I/O-bound tasks don't need big machines** — API calls and DB queries wait on the network.
 - **Add `maxDuration`** — cap runaway compute.

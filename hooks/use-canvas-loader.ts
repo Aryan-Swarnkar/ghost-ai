@@ -261,7 +261,10 @@ export function useCanvasLoader({
         }
 
         if (!response.ok) {
-          throw new Error(getLoadErrorMessage(response.status))
+          throw new CanvasLoadRequestError(
+            getLoadErrorMessage(response.status),
+            response.status
+          )
         }
 
         let payload: unknown
@@ -358,6 +361,16 @@ export function useCanvasLoader({
           return
         }
 
+        const status =
+          error instanceof CanvasLoadRequestError ? error.status : null
+        const isAuthorizationFailure =
+          status === 401 || status === 403 || status === 404
+
+        if (!isAuthorizationFailure && (roomChanged || hasRoomElements())) {
+          commitReadyWithoutRestore()
+          return
+        }
+
         commit(
           createLoaderState({
             projectId,
@@ -429,6 +442,16 @@ function loaderStatesEqual(
     a.restored === b.restored &&
     a.error === b.error
   )
+}
+
+class CanvasLoadRequestError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = "CanvasLoadRequestError"
+    this.status = status
+  }
 }
 
 function getLoadErrorMessage(status: number): string {

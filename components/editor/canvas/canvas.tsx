@@ -136,6 +136,7 @@ function CanvasFlow({ projectId }: { projectId: string }) {
 
   const { screenToFlowPosition } = useReactFlow()
   const wrapperRef = useRef<HTMLDivElement>(null)
+  const lastClientCursorRef = useRef<XYPosition | null>(null)
   const lastCursorRef = useRef<XYPosition | null>(null)
   const updateMyPresence = useUpdateMyPresence()
   const undo = useUndo()
@@ -245,8 +246,8 @@ function CanvasFlow({ projectId }: { projectId: string }) {
   )
 
   const publishCursor = useCallback(
-    (clientX: number, clientY: number) => {
-      const cursor = screenToFlowPosition({ x: clientX, y: clientY })
+    (clientPosition: XYPosition) => {
+      const cursor = screenToFlowPosition(clientPosition)
       const previousCursor = lastCursorRef.current
 
       if (
@@ -263,23 +264,43 @@ function CanvasFlow({ projectId }: { projectId: string }) {
     [screenToFlowPosition, updateMyPresence]
   )
 
-  const handleMouseMove = useCallback(
-    (event: MouseEvent<HTMLDivElement>) => {
-      publishCursor(event.clientX, event.clientY)
+  const updateCursorFromClient = useCallback(
+    (clientX: number, clientY: number) => {
+      const clientPosition = { x: clientX, y: clientY }
+      lastClientCursorRef.current = clientPosition
+      publishCursor(clientPosition)
     },
     [publishCursor]
+  )
+
+  const handleMouseMove = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      updateCursorFromClient(event.clientX, event.clientY)
+    },
+    [updateCursorFromClient]
   )
 
   // React Flow's drag/pan window handlers stop mousemove propagation, so
   // pointermove keeps cursor presence live without being blocked.
   const handlePointerMove = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
-      publishCursor(event.clientX, event.clientY)
+      updateCursorFromClient(event.clientX, event.clientY)
     },
-    [publishCursor]
+    [updateCursorFromClient]
   )
 
+  // Reconvert the latest pointer position after the viewport transform updates
+  // so drag-to-pan keeps the cursor anchored under the pointer.
+  const handleMove = useCallback(() => {
+    const clientCursor = lastClientCursorRef.current
+
+    if (clientCursor) {
+      publishCursor(clientCursor)
+    }
+  }, [publishCursor])
+
   const handleMouseLeave = useCallback(() => {
+    lastClientCursorRef.current = null
     lastCursorRef.current = null
     updateMyPresence({ cursor: null })
   }, [updateMyPresence])
@@ -301,6 +322,7 @@ function CanvasFlow({ projectId }: { projectId: string }) {
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         onPointerMove={handlePointerMove}
+        onMove={handleMove}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         defaultEdgeOptions={DEFAULT_CANVAS_EDGE_OPTIONS}

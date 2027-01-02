@@ -48,9 +48,10 @@ Always import from `@trigger.dev/sdk` — never `@trigger.dev/sdk/v3` (deprecate
    - Wrong: leaving `sharp`, `re2`, `sqlite3`, or WASM packages in the default bundle.
    - Correct: add them to `build.external` in `trigger.config.ts`.
 
-7. **Relying on a raw string idempotency key being global.**
-   - Wrong: `trigger(p, { idempotencyKey: "welcome-email" })` expecting once-ever (true only in v4.3.0 and earlier).
-   - Correct: `await idempotencyKeys.create("welcome-email", { scope: "global" })`.
+7. **Relying on an idempotency key for once-ever execution.**
+   - Wrong: `trigger(p, { idempotencyKey: "welcome-email" })` expecting once-ever (true only in v4.3.0 and earlier), or assuming `scope: "global"` never expires.
+   - Correct: `await idempotencyKeys.create("welcome-email", { scope: "global" })` makes the key global in scope only; triggered-run keys still expire after 30 days by default (`idempotencyKeyTTL`).
+   - For operations that must run only once, write and check a durable completion record instead of relying on an idempotency key.
 
 ## References
 
